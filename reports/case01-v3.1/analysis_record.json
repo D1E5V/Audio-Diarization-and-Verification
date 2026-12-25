@@ -1,0 +1,1356 @@
+{
+ "created": "2026-12-25T01:21:39+05:30",
+ "files": {
+  "question": {
+   "name": "case01_question.m4a",
+   "sha256": "2e5be0603e70bd2982ab40239a952667e7099de90f3f0f77dc5072de8bcd2533",
+   "md5": "9b7925ed1dab9864c1f547ae3b3b9f17",
+   "codec": "aac",
+   "sample_rate": 48000,
+   "channels": 2,
+   "bit_depth": null,
+   "duration_s": 13.866604,
+   "usable_band_hz": 24000
+  },
+  "specimen": {
+   "name": "case01_specimen.m4a",
+   "sha256": "ca2638ca65989c0a8e16aae089d9deb153961b0ddbc953fd9f57c4aeb3335026",
+   "md5": "6b488dfb70ac9a0a344f01a6f82cc844",
+   "codec": "aac",
+   "sample_rate": 48000,
+   "channels": 2,
+   "bit_depth": null,
+   "duration_s": 10.517292,
+   "usable_band_hz": 24000
+  }
+ },
+ "speakers": {
+  "SPEAKER_00": {
+   "track": {
+    "name": "Ex-1_seg_case01_question_ques_Name.wav",
+    "sha256": "5a8b1f680b35e042546fa2f7011e26b1270bac357e52cb1ad407c2952c42b20b",
+    "md5": "bc5083ae005749d2814725e193395fe9"
+   },
+   "specimen_track": "Ex-3_Specimen_case01_specimen.wav",
+   "clue_words": "automatic, not yet checked by an examiner",
+   "transcript": [
+    {
+     "text": "तो",
+     "first": 0.9525,
+     "last": 1.0125,
+     "confidence": 0.8710310982519891,
+     "start": 0.943,
+     "end": 1.357
+    },
+    {
+     "text": "दिल्ली",
+     "first": 1.4925,
+     "last": 1.6925,
+     "confidence": 0.9066849496841872,
+     "start": 1.392,
+     "end": 1.726
+    },
+    {
+     "text": "में",
+     "first": 1.7725,
+     "last": 1.8325,
+     "confidence": 0.773591772539759,
+     "start": 1.726,
+     "end": 1.866
+    },
+    {
+     "text": "ठंड",
+     "first": 1.9125,
+     "last": 2.0525,
+     "confidence": 0.6965282981938142,
+     "start": 1.866,
+     "end": 2.13
+    },
+    {
+     "text": "बहुत",
+     "first": 2.1525000000000003,
+     "last": 2.2725000000000004,
+     "confidence": 0.6873496366517993,
+     "start": 2.13,
+     "end": 2.365
+    },
+    {
+     "text": "भर",
+     "first": 2.3925,
+     "last": 2.4725,
+     "confidence": 0.6088248768381566,
+     "start": 2.365,
+     "end": 2.619
+    },
+    {
+     "text": "चुकी",
+     "first": 2.6525000000000003,
+     "last": 2.8725,
+     "confidence": 0.7432228923817096,
+     "start": 2.619,
+     "end": 2.973
+    },
+    {
+     "text": "है",
+     "first": 3.0125,
+     "last": 3.1325000000000003,
+     "confidence": 0.7177981852658216,
+     "start": 2.973,
+     "end": 3.482
+    },
+    {
+     "text": "मेर",
+     "first": 4.0925,
+     "last": 4.1725,
+     "confidence": 0.7074090636839724,
+     "start": 4.061,
+     "end": 4.24
+    },
+    {
+     "text": "को",
+     "first": 4.2725,
+     "last": 4.2925,
+     "confidence": 0.7004860287570178,
+     "start": 4.24,
+     "end": 4.41
+    },
+    {
+     "text": "समझ",
+     "first": 4.4325,
+     "last": 4.5925,
+     "confidence": 0.8226996470929896,
+     "start": 4.41,
+     "end": 4.644
+    },
+    {
+     "text": "नही",
+     "first": 4.6925,
+     "last": 4.7525,
+     "confidence": 0.6619793957905559,
+     "start": 4.644,
+     "end": 4.849
+    },
+    {
+     "text": "आरा",
+     "first": 4.8525,
+     "last": 4.9325,
+     "confidence": 0.6162851231899991,
+     "start": 4.849,
+     "end": 5.054
+    },
+    {
+     "text": "लोगों",
+     "first": 5.0925,
+     "last": 5.2325,
+     "confidence": 0.7079076373337095,
+     "start": 5.054,
+     "end": 5.308
+    },
+    {
+     "text": "को",
+     "first": 5.3125,
+     "last": 5.3325000000000005,
+     "confidence": 0.6011502861960059,
+     "start": 5.308,
+     "end": 5.448
+    },
+    {
+     "text": "यह",
+     "first": 5.4725,
+     "last": 5.492500000000001,
+     "confidence": 0.46518941417810367,
+     "start": 5.448,
+     "end": 5.552
+    },
+    {
+     "text": "बात",
+     "first": 5.612500000000001,
+     "last": 5.7125,
+     "confidence": 0.6875216516027319,
+     "start": 5.552,
+     "end": 5.812
+    },
+    {
+     "text": "क्यो",
+     "first": 5.8525,
+     "last": 5.952500000000001,
+     "confidence": 0.6224726728984443,
+     "start": 5.847,
+     "end": 6.041
+    },
+    {
+     "text": "नी",
+     "first": 6.0525,
+     "last": 6.152500000000001,
+     "confidence": 0.563549735283605,
+     "start": 6.041,
+     "end": 6.405
+    },
+    {
+     "text": "समझ",
+     "first": 6.4125000000000005,
+     "last": 6.5925,
+     "confidence": 0.7468671990526713,
+     "start": 6.405,
+     "end": 6.72
+    },
+    {
+     "text": "आर",
+     "first": 6.7525,
+     "last": 6.9325,
+     "confidence": 0.6414474220796889,
+     "start": 6.72,
+     "end": 7.039,
+     "heard": "आरी"
+    },
+    {
+     "text": "कि",
+     "first": 7.1925,
+     "last": 7.3125,
+     "confidence": 0.7709387634210733,
+     "start": 7.184,
+     "end": 7.543
+    },
+    {
+     "text": "ये",
+     "first": 7.8125,
+     "last": 7.8525,
+     "confidence": 0.4936975736221223,
+     "start": 7.732,
+     "end": 7.997
+    },
+    {
+     "text": "ठंड",
+     "first": 8.0725,
+     "last": 8.272499999999999,
+     "confidence": 0.6995025799930931,
+     "start": 8.057,
+     "end": 8.301
+    },
+    {
+     "text": "की",
+     "first": 8.3925,
+     "last": 8.4325,
+     "confidence": 0.7572189971602737,
+     "start": 8.301,
+     "end": 8.486
+    },
+    {
+     "text": "वजह",
+     "first": 8.5125,
+     "last": 8.6325,
+     "confidence": 0.6363714064873068,
+     "start": 8.486,
+     "end": 8.695
+    },
+    {
+     "text": "से",
+     "first": 8.7125,
+     "last": 8.7325,
+     "confidence": 0.5971783909601451,
+     "start": 8.695,
+     "end": 8.76
+    },
+    {
+     "text": "बीमार",
+     "first": 8.952499999999999,
+     "last": 9.1525,
+     "confidence": 0.6988947966003572,
+     "start": 8.76,
+     "end": 9.179
+    },
+    {
+     "text": "नी",
+     "first": 9.2325,
+     "last": 9.3125,
+     "confidence": 0.634643344306289,
+     "start": 9.179,
+     "end": 9.379
+    },
+    {
+     "text": "पड़",
+     "first": 9.4125,
+     "last": 9.4925,
+     "confidence": 0.7578884708443754,
+     "start": 9.379,
+     "end": 9.523
+    },
+    {
+     "text": "रे",
+     "first": 9.5725,
+     "last": 9.6725,
+     "confidence": 0.5158534171499669,
+     "start": 9.523,
+     "end": 9.708
+    },
+    {
+     "text": "है",
+     "first": 9.7525,
+     "last": 9.772499999999999,
+     "confidence": 0.5108745304912317,
+     "start": 9.708,
+     "end": 9.798
+    },
+    {
+     "text": "यहा",
+     "first": 10.292499999999999,
+     "last": 10.4125,
+     "confidence": 0.6847140490900161,
+     "start": 10.222,
+     "end": 10.471
+    },
+    {
+     "text": "प",
+     "first": 10.5125,
+     "last": 10.5125,
+     "confidence": 0.5646596546585937,
+     "start": 10.471,
+     "end": 10.641
+    },
+    {
+     "text": "ज",
+     "first": 10.6525,
+     "last": 10.6525,
+     "confidence": 0.5190991150536207,
+     "start": 10.641,
+     "end": 10.785
+    },
+    {
+     "text": "प्रदूषण",
+     "first": 10.8125,
+     "last": 11.2525,
+     "confidence": 0.6177535909087707,
+     "start": 10.785,
+     "end": 11.369,
+     "heard": "प्रदूशन"
+    },
+    {
+     "text": "फैल",
+     "first": 11.372499999999999,
+     "last": 11.5125,
+     "confidence": 0.6517174520768468,
+     "start": 11.369,
+     "end": 11.539
+    },
+    {
+     "text": "है",
+     "first": 11.5925,
+     "last": 11.612499999999999,
+     "confidence": 0.5229028636269315,
+     "start": 11.539,
+     "end": 11.703
+    },
+    {
+     "text": "उसकी",
+     "first": 11.7125,
+     "last": 11.8325,
+     "confidence": 0.6065368180591686,
+     "start": 11.703,
+     "end": 11.883
+    },
+    {
+     "text": "वह",
+     "first": 11.9125,
+     "last": 12.032499999999999,
+     "confidence": 0.67107493854871,
+     "start": 11.883,
+     "end": 12.063
+    },
+    {
+     "text": "से",
+     "first": 12.0925,
+     "last": 12.112499999999999,
+     "confidence": 0.5924396883671068,
+     "start": 12.063,
+     "end": 12.182
+    },
+    {
+     "text": "बीमार",
+     "first": 12.272499999999999,
+     "last": 12.4725,
+     "confidence": 0.724088008271143,
+     "start": 12.182,
+     "end": 12.517
+    },
+    {
+     "text": "होरा",
+     "first": 12.5725,
+     "last": 13.0125,
+     "confidence": 0.5724130640673989,
+     "start": 12.517,
+     "end": 13.115,
+     "heard": "होरहाप"
+    },
+    {
+     "text": "लोग",
+     "first": 13.1525,
+     "last": 13.2325,
+     "confidence": 0.6321771018413691,
+     "start": 13.115,
+     "end": 13.34
+    }
+   ],
+   "score": {
+    "speaker": "SPEAKER_00",
+    "seconds": 12.727,
+    "words": 7,
+    "matched": 17,
+    "measured": 22,
+    "cosine": 0.8177298307418823
+   },
+   "words": [
+    {
+     "word": "pradushan",
+     "question": {
+      "text": "प्रदूषण",
+      "heard": "प्रदूशन",
+      "confidence": 0.6177535909087707,
+      "start": 10.785,
+      "end": 11.369
+     },
+     "specimen": {
+      "text": "प्रडयूशन",
+      "unlisted": true,
+      "confidence": 0.8834361507782245,
+      "start": 4.25,
+      "end": 4.794
+     },
+     "check": "question: pradushan, specimen: pradyushan",
+     "priority": "High",
+     "script": "प्रदूशन",
+     "use": true,
+     "lpc": {
+      "question": [
+       {
+        "formant": "F1",
+        "hz": 334,
+        "bandwidth_hz": 213,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 1434,
+        "bandwidth_hz": 506,
+        "stable": false,
+        "reason": "track is unsteady"
+       },
+       {
+        "formant": "F3",
+        "hz": 2376,
+        "bandwidth_hz": 205,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 4068,
+        "bandwidth_hz": 372,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "control": [
+       {
+        "formant": "F1",
+        "hz": 356,
+        "bandwidth_hz": 119,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 1651,
+        "bandwidth_hz": 352,
+        "stable": false,
+        "reason": "track is unsteady"
+       },
+       {
+        "formant": "F3",
+        "hz": 2402,
+        "bandwidth_hz": 161,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3878,
+        "bandwidth_hz": 273,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "history": [
+       {
+        "formant": "F1",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "tick": false,
+        "reason": "question: track is unsteady"
+       },
+       {
+        "formant": "F3",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "tick": true,
+        "reason": ""
+       }
+      ],
+      "anchor_question_s": 0.4614965986394558,
+      "anchor_control_s": 0.4614965986394558
+     }
+    },
+    {
+     "word": "dilli",
+     "question": {
+      "text": "दिल्ली",
+      "confidence": 0.9066849496841872,
+      "start": 1.392,
+      "end": 1.726
+     },
+     "specimen": {
+      "text": "दिल्ली",
+      "confidence": 0.9861647313751312,
+      "start": 1.197,
+      "end": 1.626
+     },
+     "priority": "Medium",
+     "script": "दिल्ली",
+     "check": "",
+     "use": true,
+     "lpc": {
+      "question": [
+       {
+        "formant": "F1",
+        "hz": 314,
+        "bandwidth_hz": 74,
+        "stable": false,
+        "reason": "track is unsteady"
+       },
+       {
+        "formant": "F2",
+        "hz": 2269,
+        "bandwidth_hz": 266,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2886,
+        "bandwidth_hz": 192,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3985,
+        "bandwidth_hz": 187,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "control": [
+       {
+        "formant": "F1",
+        "hz": 297,
+        "bandwidth_hz": 57,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 2248,
+        "bandwidth_hz": 183,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2944,
+        "bandwidth_hz": 112,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3920,
+        "bandwidth_hz": 259,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "history": [
+       {
+        "formant": "F1",
+        "tick": false,
+        "reason": "question: track is unsteady"
+       },
+       {
+        "formant": "F2",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "tick": true,
+        "reason": ""
+       }
+      ],
+      "anchor_question_s": 0.18213151927437643,
+      "anchor_control_s": 0.20208616780045352
+     }
+    },
+    {
+     "word": "bahut",
+     "question": {
+      "text": "बहुत",
+      "confidence": 0.6873496366517993,
+      "start": 2.13,
+      "end": 2.365
+     },
+     "specimen": {
+      "text": "बहुत",
+      "confidence": 0.9288825784591175,
+      "start": 8.541,
+      "end": 8.745
+     },
+     "priority": "Medium",
+     "script": "बहुत",
+     "check": "question: not heard clearly",
+     "use": true,
+     "lpc": {
+      "question": [
+       {
+        "formant": "F1",
+        "hz": 598,
+        "bandwidth_hz": 151,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 1039,
+        "bandwidth_hz": 80,
+        "stable": false,
+        "reason": "track is unsteady"
+       },
+       {
+        "formant": "F3",
+        "hz": 2614,
+        "bandwidth_hz": 202,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3700,
+        "bandwidth_hz": 89,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "control": [
+       {
+        "formant": "F1",
+        "hz": 518,
+        "bandwidth_hz": 169,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 1041,
+        "bandwidth_hz": 110,
+        "stable": false,
+        "reason": "track is unsteady"
+       },
+       {
+        "formant": "F3",
+        "hz": 2562,
+        "bandwidth_hz": 219,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3734,
+        "bandwidth_hz": 131,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "history": [
+       {
+        "formant": "F1",
+        "tick": false,
+        "reason": "differs by 14%"
+       },
+       {
+        "formant": "F2",
+        "tick": false,
+        "reason": "question: track is unsteady"
+       },
+       {
+        "formant": "F3",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "tick": true,
+        "reason": ""
+       }
+      ],
+      "anchor_question_s": 0.08235827664399092,
+      "anchor_control_s": 0.10231292517006803
+     }
+    },
+    {
+     "word": "mein",
+     "question": {
+      "text": "में",
+      "confidence": 0.773591772539759,
+      "start": 1.726,
+      "end": 1.866
+     },
+     "specimen": {
+      "text": "में",
+      "confidence": 0.9650158468042846,
+      "start": 1.626,
+      "end": 2.085
+     },
+     "priority": "Low",
+     "script": "में",
+     "check": "question: not heard clearly",
+     "use": true,
+     "lpc": {
+      "question": [
+       {
+        "formant": "F1",
+        "hz": 352,
+        "bandwidth_hz": 216,
+        "stable": false,
+        "reason": "track is unsteady"
+       },
+       {
+        "formant": "F2",
+        "hz": 1260,
+        "bandwidth_hz": 249,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2285,
+        "bandwidth_hz": 93,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3855,
+        "bandwidth_hz": 120,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "control": [
+       {
+        "formant": "F1",
+        "hz": 410,
+        "bandwidth_hz": 151,
+        "stable": false,
+        "reason": "track is unsteady"
+       },
+       {
+        "formant": "F2",
+        "hz": 2206,
+        "bandwidth_hz": 126,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2568,
+        "bandwidth_hz": 101,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3910,
+        "bandwidth_hz": 250,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "history": [
+       {
+        "formant": "F1",
+        "tick": false,
+        "reason": "question: track is unsteady"
+       },
+       {
+        "formant": "F2",
+        "tick": false,
+        "reason": "differs by 55%"
+       },
+       {
+        "formant": "F3",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "tick": true,
+        "reason": ""
+       }
+      ],
+      "anchor_question_s": 0.032471655328798185,
+      "anchor_control_s": 0.08235827664399092
+     }
+    },
+    {
+     "word": "ki",
+     "question": {
+      "text": "कि",
+      "confidence": 0.7709387634210733,
+      "start": 7.184,
+      "end": 7.543
+     },
+     "specimen": {
+      "text": "कि",
+      "confidence": 0.934626095917451,
+      "start": 3.288,
+      "end": 3.697
+     },
+     "priority": "Low",
+     "script": "कि",
+     "check": "question: not heard clearly",
+     "use": true,
+     "lpc": {
+      "question": [
+       {
+        "formant": "F1",
+        "hz": 303,
+        "bandwidth_hz": 33,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": null,
+        "bandwidth_hz": null,
+        "stable": false,
+        "reason": "not found"
+       },
+       {
+        "formant": "F3",
+        "hz": 2406,
+        "bandwidth_hz": 84,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3826,
+        "bandwidth_hz": 163,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "control": [
+       {
+        "formant": "F1",
+        "hz": 307,
+        "bandwidth_hz": 33,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 2436,
+        "bandwidth_hz": 79,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2726,
+        "bandwidth_hz": 228,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 4001,
+        "bandwidth_hz": 155,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "history": [
+       {
+        "formant": "F1",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "tick": false,
+        "reason": "question: not found"
+       },
+       {
+        "formant": "F3",
+        "tick": false,
+        "reason": "differs by 12%"
+       },
+       {
+        "formant": "F4",
+        "tick": true,
+        "reason": ""
+       }
+      ],
+      "anchor_question_s": 0.12226757369614512,
+      "anchor_control_s": 0.13224489795918368
+     }
+    },
+    {
+     "word": "hai",
+     "question": {
+      "text": "है",
+      "confidence": 0.7177981852658216,
+      "start": 2.973,
+      "end": 3.482
+     },
+     "specimen": {
+      "text": "है",
+      "confidence": 0.9738690496386618,
+      "start": 9.409,
+      "end": 9.698
+     },
+     "priority": "Low",
+     "script": "है",
+     "check": "question: not heard clearly",
+     "use": true,
+     "lpc": {
+      "question": [
+       {
+        "formant": "F1",
+        "hz": 548,
+        "bandwidth_hz": 224,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 2014,
+        "bandwidth_hz": 164,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2509,
+        "bandwidth_hz": 89,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3891,
+        "bandwidth_hz": 215,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "control": [
+       {
+        "formant": "F1",
+        "hz": 607,
+        "bandwidth_hz": 194,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 1640,
+        "bandwidth_hz": 319,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2423,
+        "bandwidth_hz": 70,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3665,
+        "bandwidth_hz": 426,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "history": [
+       {
+        "formant": "F1",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "tick": false,
+        "reason": "differs by 20%"
+       },
+       {
+        "formant": "F3",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "tick": true,
+        "reason": ""
+       }
+      ],
+      "anchor_question_s": 0.11229024943310657,
+      "anchor_control_s": 0.04244897959183674
+     }
+    },
+    {
+     "word": "thand",
+     "question": {
+      "text": "ठंड",
+      "confidence": 0.6995025799930931,
+      "start": 8.057,
+      "end": 8.301
+     },
+     "specimen": {
+      "text": "ठंड",
+      "confidence": 0.8761187855468656,
+      "start": 6.171,
+      "end": 6.485
+     },
+     "priority": "Low",
+     "script": "ठंड",
+     "check": "question: not heard clearly; specimen: not heard clearly",
+     "use": true,
+     "lpc": {
+      "question": [
+       {
+        "formant": "F1",
+        "hz": 317,
+        "bandwidth_hz": 86,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 1187,
+        "bandwidth_hz": 391,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2377,
+        "bandwidth_hz": 207,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3648,
+        "bandwidth_hz": 562,
+        "stable": false,
+        "reason": "track is unsteady"
+       }
+      ],
+      "control": [
+       {
+        "formant": "F1",
+        "hz": 342,
+        "bandwidth_hz": 129,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "hz": 1991,
+        "bandwidth_hz": 408,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F3",
+        "hz": 2510,
+        "bandwidth_hz": 307,
+        "stable": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "hz": 3930,
+        "bandwidth_hz": 334,
+        "stable": true,
+        "reason": ""
+       }
+      ],
+      "history": [
+       {
+        "formant": "F1",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F2",
+        "tick": false,
+        "reason": "differs by 51%"
+       },
+       {
+        "formant": "F3",
+        "tick": true,
+        "reason": ""
+       },
+       {
+        "formant": "F4",
+        "tick": false,
+        "reason": "question: track is unsteady"
+       }
+      ],
+      "anchor_question_s": 0.20208616780045352,
+      "anchor_control_s": 0.20208616780045352
+     }
+    }
+   ],
+   "reports": {
+    "Final clueword duration sheet.docx": {
+     "sha256": "98ec90506519b5992d86805d884ffb675c722ef39275a8ed999d47e72c6abf1a",
+     "md5": "ff6e3fe2f736223e146fda14df4dcb6a"
+    },
+    "FORMANT HISTORY PATTERN.docx": {
+     "sha256": "6bbb2410b04074ddf8ab9841689b9564ca2ca3ed69da3ab00ce712bab0213ff1",
+     "md5": "97324a4f42282c617a0645283070b9a8"
+    },
+    "LPC RESULTS_.docx": {
+     "sha256": "fc4549049483f2c07a4d1598ba422c0a34c4bd0d60cf6ca94f8d7b479c6fee91",
+     "md5": "bc5492be2bc9a8c8009fb0bcefaae93f"
+    }
+   }
+  }
+ },
+ "separation": {
+  "SPEAKER_00": [
+   [
+    0.746,
+    13.473
+   ]
+  ]
+ },
+ "specimen_speakers": 1,
+ "specimen_transcript": [
+  {
+   "text": "और",
+   "first": 0.8125,
+   "last": 0.9325,
+   "confidence": 0.9632531956617485,
+   "start": 0.728,
+   "end": 1.157
+  },
+  {
+   "text": "दिल्ली",
+   "first": 1.3125,
+   "last": 1.5925,
+   "confidence": 0.9861647313751312,
+   "start": 1.197,
+   "end": 1.626
+  },
+  {
+   "text": "में",
+   "first": 1.6925,
+   "last": 1.8325,
+   "confidence": 0.9650158468042846,
+   "start": 1.626,
+   "end": 2.085
+  },
+  {
+   "text": "यह",
+   "first": 2.2525000000000004,
+   "last": 2.3125000000000004,
+   "confidence": 0.8438963809485565,
+   "start": 2.17,
+   "end": 2.38
+  },
+  {
+   "text": "भी",
+   "first": 2.3925,
+   "last": 2.4525,
+   "confidence": 0.9436357798612465,
+   "start": 2.38,
+   "end": 2.539
+  },
+  {
+   "text": "देखा",
+   "first": 2.5725000000000002,
+   "last": 2.7725000000000004,
+   "confidence": 0.9269218094708014,
+   "start": 2.539,
+   "end": 2.859
+  },
+  {
+   "text": "गया",
+   "first": 2.8925,
+   "last": 3.0125,
+   "confidence": 0.9594585371498061,
+   "start": 2.859,
+   "end": 3.108
+  },
+  {
+   "text": "है",
+   "first": 3.1125000000000003,
+   "last": 3.1925000000000003,
+   "confidence": 0.936902260052223,
+   "start": 3.108,
+   "end": 3.288
+  },
+  {
+   "text": "कि",
+   "first": 3.3125000000000004,
+   "last": 3.4125,
+   "confidence": 0.934626095917451,
+   "start": 3.288,
+   "end": 3.697
+  },
+  {
+   "text": "प्रडयूशन",
+   "first": 4.2525,
+   "last": 4.7325,
+   "confidence": 0.8834361507782245,
+   "start": 4.25,
+   "end": 4.794,
+   "unlisted": true
+  },
+  {
+   "text": "के",
+   "first": 4.8525,
+   "last": 4.8925,
+   "confidence": 0.9711206520323504,
+   "start": 4.794,
+   "end": 4.964
+  },
+  {
+   "text": "कारण",
+   "first": 4.992500000000001,
+   "last": 5.2325,
+   "confidence": 0.9645677844295737,
+   "start": 4.964,
+   "end": 5.323
+  },
+  {
+   "text": "ठंड",
+   "first": 6.1725,
+   "last": 6.3725000000000005,
+   "confidence": 0.8761187855468656,
+   "start": 6.171,
+   "end": 6.485
+  },
+  {
+   "text": "के",
+   "first": 6.5125,
+   "last": 6.5525,
+   "confidence": 0.9672913988591518,
+   "start": 6.485,
+   "end": 6.665
+  },
+  {
+   "text": "समय",
+   "first": 6.6725,
+   "last": 6.9125000000000005,
+   "confidence": 0.973668234890073,
+   "start": 6.665,
+   "end": 7.079
+  },
+  {
+   "text": "फॉग",
+   "first": 8.1525,
+   "last": 8.4125,
+   "confidence": 0.7978061205949506,
+   "start": 8.037,
+   "end": 8.541,
+   "unlisted": true
+  },
+  {
+   "text": "बहुत",
+   "first": 8.5725,
+   "last": 8.692499999999999,
+   "confidence": 0.9288825784591175,
+   "start": 8.541,
+   "end": 8.745
+  },
+  {
+   "text": "ज़्यादा",
+   "first": 8.792499999999999,
+   "last": 8.952499999999999,
+   "confidence": 0.8606320199448817,
+   "start": 8.745,
+   "end": 9.005
+  },
+  {
+   "text": "हो",
+   "first": 9.032499999999999,
+   "last": 9.0525,
+   "confidence": 0.9525647014183859,
+   "start": 9.005,
+   "end": 9.114
+  },
+  {
+   "text": "जाता",
+   "first": 9.1525,
+   "last": 9.3525,
+   "confidence": 0.9405299199868689,
+   "start": 9.114,
+   "end": 9.409
+  },
+  {
+   "text": "है",
+   "first": 9.452499999999999,
+   "last": 9.4925,
+   "confidence": 0.9738690496386618,
+   "start": 9.409,
+   "end": 9.698
+  }
+ ],
+ "other_script": [
+  0.0,
+  0.0
+ ],
+ "verdict": "Match: SPEAKER_00. One speaker was found in the question recording, and SPEAKER_00 is the closest to the specimen voice (0.8177, threshold 0.45).",
+ "settings": {
+  "same_voice": 0.25,
+  "sample_rate_hz": 11025,
+  "lpc_order": 12,
+  "pre_emphasis": 0.97,
+  "window_ms": 25,
+  "step_ms": 10,
+  "nucleus_half_width_ms": 50,
+  "min_presence": 0.75,
+  "max_spread": 0.1,
+  "max_bandwidth_hz": 500,
+  "match_tolerance": 0.12,
+  "cosine_threshold": 0.45
+ }
+}

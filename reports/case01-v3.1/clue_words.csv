@@ -1,0 +1,8 @@
+﻿use,priority,word,question_start,question_end,specimen_start,specimen_end,question_confidence,specimen_confidence,check,original_script
+yes,High,pradushan,10.785,11.369,4.250,4.794,0.62,0.88,"question: pradushan, specimen: pradyushan",प्रदूशन
+yes,Medium,dilli,1.392,1.726,1.197,1.626,0.91,0.99,,दिल्ली
+yes,Medium,bahut,2.130,2.365,8.541,8.745,0.69,0.93,question: not heard clearly,बहुत
+yes,Low,mein,1.726,1.866,1.626,2.085,0.77,0.97,question: not heard clearly,में
+yes,Low,ki,7.184,7.543,3.288,3.697,0.77,0.93,question: not heard clearly,कि
+yes,Low,hai,2.973,3.482,9.409,9.698,0.72,0.97,question: not heard clearly,है
+yes,Low,thand,8.057,8.301,6.171,6.485,0.70,0.88,question: not heard clearly; specimen: not heard clearly,ठंड

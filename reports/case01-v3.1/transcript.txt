@@ -1,0 +1,8 @@
+﻿Written by software. Listen to the recording before relying on it.
+* = the software is not certain of this word.
+
+QUESTION RECORDING: case01_question.m4a
+[00:00.943 - 00:13.340] SPEAKER_00: to* dilli mein* thand* bahut* bhar* chuki* hai* mer* ko* samajh* nahi* ara* logon* ko* yah* baat* kyo* ni* samajh* aar* ki* ye* thand* ki* vajah* se* bimar* ni* pad* re* hai* yaha* pa* ja* pradushan* phail* hai* uski* vah* se* bimar* hora* log*
+
+SPECIMEN RECORDING: case01_specimen.m4a
+aur dilli mein yah* bhi dekha gaya hai ki pradyushan* ke karan thand* ke samay fog* bahut zyada* ho jata hai

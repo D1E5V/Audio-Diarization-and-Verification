@@ -1,0 +1,66 @@
+﻿recording,word,start,end,confidence,check,original_script
+question,to,0.943,1.357,0.87,not heard clearly,तो
+question,dilli,1.392,1.726,0.91,,दिल्ली
+question,mein,1.726,1.866,0.77,not heard clearly,में
+question,thand,1.866,2.130,0.70,not heard clearly,ठंड
+question,bahut,2.130,2.365,0.69,not heard clearly,बहुत
+question,bhar,2.365,2.619,0.61,not heard clearly,भर
+question,chuki,2.619,2.973,0.74,not heard clearly,चुकी
+question,hai,2.973,3.482,0.72,not heard clearly,है
+question,mer,4.061,4.240,0.71,not heard clearly,मेर
+question,ko,4.240,4.410,0.70,not heard clearly,को
+question,samajh,4.410,4.644,0.82,not heard clearly,समझ
+question,nahi,4.644,4.849,0.66,not heard clearly,नही
+question,ara,4.849,5.054,0.62,not heard clearly,आरा
+question,logon,5.054,5.308,0.71,not heard clearly,लोगों
+question,ko,5.308,5.448,0.60,not heard clearly,को
+question,yah,5.448,5.552,0.47,not heard clearly,यह
+question,baat,5.552,5.812,0.69,not heard clearly,बात
+question,kyo,5.847,6.041,0.62,not heard clearly,क्यो
+question,ni,6.041,6.405,0.56,not heard clearly,नी
+question,samajh,6.405,6.720,0.75,not heard clearly,समझ
+question,aar,6.720,7.039,0.64,sounded like ari,आर
+question,ki,7.184,7.543,0.77,not heard clearly,कि
+question,ye,7.732,7.997,0.49,not heard clearly,ये
+question,thand,8.057,8.301,0.70,not heard clearly,ठंड
+question,ki,8.301,8.486,0.76,not heard clearly,की
+question,vajah,8.486,8.695,0.64,not heard clearly,वजह
+question,se,8.695,8.760,0.60,not heard clearly,से
+question,bimar,8.760,9.179,0.70,not heard clearly,बीमार
+question,ni,9.179,9.379,0.63,not heard clearly,नी
+question,pad,9.379,9.523,0.76,not heard clearly,पड़
+question,re,9.523,9.708,0.52,not heard clearly,रे
+question,hai,9.708,9.798,0.51,not heard clearly,है
+question,yaha,10.222,10.471,0.68,not heard clearly,यहा
+question,pa,10.471,10.641,0.56,not heard clearly,प
+question,ja,10.641,10.785,0.52,not heard clearly,ज
+question,pradushan,10.785,11.369,0.62,not heard clearly,प्रदूषण
+question,phail,11.369,11.539,0.65,not heard clearly,फैल
+question,hai,11.539,11.703,0.52,not heard clearly,है
+question,uski,11.703,11.883,0.61,not heard clearly,उसकी
+question,vah,11.883,12.063,0.67,not heard clearly,वह
+question,se,12.063,12.182,0.59,not heard clearly,से
+question,bimar,12.182,12.517,0.72,not heard clearly,बीमार
+question,hora,12.517,13.115,0.57,sounded like horhap,होरा
+question,log,13.115,13.340,0.63,not heard clearly,लोग
+specimen,aur,0.728,1.157,0.96,,और
+specimen,dilli,1.197,1.626,0.99,,दिल्ली
+specimen,mein,1.626,2.085,0.97,,में
+specimen,yah,2.170,2.380,0.84,not heard clearly,यह
+specimen,bhi,2.380,2.539,0.94,,भी
+specimen,dekha,2.539,2.859,0.93,,देखा
+specimen,gaya,2.859,3.108,0.96,,गया
+specimen,hai,3.108,3.288,0.94,,है
+specimen,ki,3.288,3.697,0.93,,कि
+specimen,pradyushan,4.250,4.794,0.88,not heard clearly,प्रडयूशन
+specimen,ke,4.794,4.964,0.97,,के
+specimen,karan,4.964,5.323,0.96,,कारण
+specimen,thand,6.171,6.485,0.88,not heard clearly,ठंड
+specimen,ke,6.485,6.665,0.97,,के
+specimen,samay,6.665,7.079,0.97,,समय
+specimen,fog,8.037,8.541,0.80,not heard clearly,फॉग
+specimen,bahut,8.541,8.745,0.93,,बहुत
+specimen,zyada,8.745,9.005,0.86,not heard clearly,ज़्यादा
+specimen,ho,9.005,9.114,0.95,,हो
+specimen,jata,9.114,9.409,0.94,,जाता
+specimen,hai,9.409,9.698,0.97,,है
