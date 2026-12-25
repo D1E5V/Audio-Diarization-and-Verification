@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Create the three RFSL Nanded reports from a question and a specimen recording.
+
+    python make_reports.py --question q.wav --specimen s.wav --speaker "Name" --out case1
+
+The software finds by itself how many people speak in the question recording. With one
+speaker the reports go straight into the output folder. With more, each speaker gets a
+folder (case1/SPEAKER_00, case1/SPEAKER_01 ...) with their own three reports.
+
+Check the words and times in clue_words.csv, correct them if needed, then add
+--words case1 to the same command to rebuild the reports from the corrected list.
+A * marks a word the software is not certain of: listen, then clear its "check" cell.
+"""
+import argparse
+import csv
+import datetime
+import json
+import re
+import sys
+from pathlib import Path
+
+from rfsl_reports import asr, audio, diarize, docx_reports, figure, formants, lexicon, voice
+from rfsl_reports.roman import romanise
+
+HERE = Path(__file__).resolve().parent
+DURATION, HISTORY, LPC = "Final clueword duration sheet.docx", "FORMANT HISTORY PATTERN.docx", "LPC RESULTS_.docx"
+COLUMNS = ["use", "priority", "word", "question_start", "question_end", "specimen_start", "specimen_end",
+           "question_confidence", "specimen_confidence", "check", "original_script"]
+
+
+def safe(name):
+    return re.sub(r"[^\w.-]+", "_", name).strip("_")
+
+
+def write_words(path, pairs):
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(COLUMNS)
+        for p in pairs:
+            q, s = p["question"], p["specimen"]
+            w.writerow(["yes" if p["use"] else "no", p["priority"], p["word"], *(f"{v:.3f}" for v in (q["start"], q["end"], s["start"], s["end"])),
+                        *(f"{x['confidence']:.2f}" if x.get("confidence") is not None else "" for x in (q, s)), p.get("check", ""), p.get("script", "")])
+
+
+def write_heard(path, tracks):
+    """Everything the software heard, so that a missed word can be found and added by hand."""
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["recording", "word", "start", "end", "confidence", "check", "original_script"])
+        for side, words in tracks.items():
+            for x in words:
+                w.writerow([side, romanise(x["text"]), f"{x['start']:.3f}", f"{x['end']:.3f}", f"{x['confidence']:.2f}",
+                            asr.doubt(x), x["text"]])
+
+
+def write_transcript(path, lines, specimen, name):
+    """Who said what and when, in English letters. A * follows each word that needs a check."""
+    say = lambda words: " ".join(romanise(w["text"]) + ("*" if asr.doubt(w) else "") for w in words)
+    with open(path, "w", encoding="utf-8-sig", newline="\r\n") as f:
+        f.write("Written by software. Listen to the recording before relying on it.\n* = the software is not certain of this word.\n\n")
+        f.write(f"QUESTION RECORDING: {name['question']}\n")
+        for start, end, who, words in sorted(lines, key=lambda x: x[0]):
+            f.write(f"[{docx_reports.clock(start)} - {docx_reports.clock(end)}] {who}: {say(words)}\n")
+        f.write(f"\nSPECIMEN RECORDING: {name['specimen']}\n{say(specimen)}\n")
+
+
+def by_turn(words, turns):
+    """Split one speaker's words into their turns, with times in the original recording."""
+    groups = {}
+    for w in words:
+        at = diarize.in_recording((w["start"] + w["end"]) / 2, turns)
+        n = next((i for i, (s, e) in enumerate(turns) if s - 0.01 <= at <= e + 0.01), len(turns) - 1)
+        groups.setdefault(n, []).append(w)
+    clip = lambda t, n: min(max(diarize.in_recording(t, turns), turns[n][0]), turns[n][1])
+    return [(clip(g[0]["start"], n), clip(g[-1]["end"], n), g) for n, g in groups.items()]
+
+
+def read_words(path, limits):
+    pairs = []
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        for n, r in enumerate(csv.DictReader(f), 2):
+            if not (r.get("word") or "").strip():
+                continue
+            script = (r.get("original_script") or "").strip()
+            if romanise(script) != r["word"].strip():            # the word was corrected by hand
+                script = ""
+            level = (r.get("priority") or "").strip().capitalize() or asr.priority(script or r["word"])
+            if level not in asr.PRIORITIES:
+                sys.exit(f"{path} line {n}: priority must be High, Medium or Low")
+            pair = {"word": romanise(r["word"].strip()), "script": script, "priority": level, "check": (r.get("check") or "").strip(),
+                    "use": (r.get("use") or "yes").strip().lower() not in ("no", "n", "0", "false")}
+            for side in ("question", "specimen"):
+                try:
+                    a, b = float(r[f"{side}_start"]), float(r[f"{side}_end"])
+                except (TypeError, ValueError, KeyError):
+                    sys.exit(f"{path} line {n}: the {side} start and end must be numbers in seconds")
+                if not 0 <= a < b <= limits[side] + 0.001:
+                    sys.exit(f"{path} line {n}: {side} times {a}-{b} are not inside the track (0-{limits[side]:.3f} s)")
+                conf = r.get(f"{side}_confidence")
+                pair[side] = {"start": round(a, 3), "end": round(b, 3), "confidence": float(conf) if conf else None}
+            pairs.append(pair)
+    return asr.by_priority(pairs)
+
+
+def separate(path, y, sr, sha256, finder, previous):
+    """Who speaks when. A rebuild reuses the first run's result, so checked word times stay valid."""
+    if previous and previous.get("separation") and previous["files"]["question"]["sha256"] == sha256:
+        return {s: [tuple(t) for t in turns] for s, turns in previous["separation"].items()}
+    turns = finder.turns(audio.resample(y, sr, 16000))
+    if not turns:
+        sys.exit(f"No speech was found in {path}")
+    return {s: [(round(a, 3), round(b, 3)) for a, b in t] for s, t in turns.items()}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--question", required=True, help="crime recording (any format FFmpeg can read)")
+    ap.add_argument("--specimen", required=True, help="control recording of the known speaker")
+    ap.add_argument("--out", required=True, help="folder for the reports")
+    ap.add_argument("--question-speaker", help="write reports only for this speaker, e.g. SPEAKER_01")
+    ap.add_argument("--words", help="rebuild from checked clue words: the earlier output folder, or one CSV file")
+    ap.add_argument("--max-words", type=int, default=12)
+    ap.add_argument("--threshold", type=float, default=voice.THRESHOLD, help="cosine similarity threshold")
+    ap.add_argument("--average", action="store_true", help="also show a plain average of LPC match and cosine similarity")
+    ap.add_argument("--asr-model", default=str(HERE / "models" / "asr-1b"), help="speech recognition model folder")
+    ap.add_argument("--english-model", default=str(HERE / "models" / "english"), help="Whisper turbo folder, for English speech")
+    ap.add_argument("--speaker-model", default=str(HERE / "models" / "segmentation.onnx"), help="pyannote segmentation model")
+    ap.add_argument("--voice-model", default=str(HERE / "models" / "ecapa.onnx"), help="ECAPA voice model")
+    for name in ("ml-case", "cr-no", "police-station", "speaker"):
+        ap.add_argument(f"--{name}", default="")
+    ap.add_argument("--question-exhibit", default="Ex-1")
+    ap.add_argument("--specimen-exhibit", default="Ex-3")
+    a = ap.parse_args()
+
+    for needed in (a.voice_model, a.speaker_model):
+        if not Path(needed).exists():
+            sys.exit(f"A model file is missing: {needed}")
+    if a.words and not Path(a.words).exists():
+        sys.exit(f"Not found: {a.words}")
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    previous = None
+    if a.words and (Path(a.words) / "analysis_record.json").exists():
+        previous = json.loads((Path(a.words) / "analysis_record.json").read_text(encoding="utf-8"))
+
+    sources = {"question": Path(a.question), "specimen": Path(a.specimen)}
+    log = {"created": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "files": {}, "speakers": {}}
+    tracks = {}
+    for side, path in sources.items():
+        if not path.exists():
+            sys.exit(f"Not found: {path}")
+        log["files"][side] = {"name": path.name, **audio.file_hashes(path), **audio.probe(path)}
+        tracks[side] = audio.load(path)
+        if len(tracks[side][0]) < tracks[side][1] * 0.5:
+            sys.exit(f"The {side} recording has less than half a second of audio.")
+
+    y, sr = tracks["question"]
+    ys, srs = tracks["specimen"]
+    model = voice.VoiceModel(a.voice_model)
+    finder = diarize.Diarizer(a.speaker_model, model)
+    print("Finding the speakers ...", flush=True)
+    log["separation"] = turns = separate(sources["question"], y, sr, log["files"]["question"]["sha256"], finder, previous)
+    several = len(turns) > 1
+    print(f"  {len(turns)} speaker{'s' if several else ''} found in the question recording: "
+          + ", ".join(f"{s} {sum(e - b for b, e in t):.0f} s" for s, t in turns.items()))
+    if a.question_speaker and a.question_speaker not in turns:
+        sys.exit(f"{a.question_speaker} was not found. Speakers in this recording: {', '.join(turns)}")
+    if several and a.words and not Path(a.words).is_dir():
+        sys.exit("This recording has several speakers, so give --words the earlier output folder, not one CSV file.")
+    # One speaker: the recording is used as it is, so times are those of the original file.
+    units = {s: (diarize.extract(y, sr, t) if several else y, diarize.extract(y, sr, t, gap=0)) for s, t in turns.items()}
+    in_specimen = finder.turns(audio.resample(ys, srs, 16000))
+    log["specimen_speakers"] = len(in_specimen)
+    if len(in_specimen) > 1:
+        print(f"  NOTE: the specimen recording seems to have {len(in_specimen)} speakers. It must have only the known speaker, so listen to it.")
+
+    embed = lambda x, rate: model.embed(audio.resample(x, rate, 16000)) if len(x) >= voice.MIN_SECONDS * rate else None
+    specimen_voice = embed(diarize.extract(ys, srs, sorted(t for v in in_specimen.values() for t in v), gap=0), srs)
+    band_q, band_s = audio.band_limit(y, sr), audio.band_limit(ys, srs)
+    log["files"]["question"]["usable_band_hz"], log["files"]["specimen"]["usable_band_hz"] = round(band_q), round(band_s)
+    s22 = audio.resample(ys, srs, audio.SR_WORDS)
+    s11 = audio.resample(s22, audio.SR_WORDS, audio.SR_LPC)
+    recogniser = heard_specimen = words_known = english = None
+    lines = []
+    specimen_track = f"{a.specimen_exhibit}_Specimen_{safe(sources['specimen'].stem)}.wav"
+
+    scores, ready = [], []
+    for unit, (joined, speech) in units.items():
+        folder = out / unit if several else out
+        work = folder / "working"
+        work.mkdir(parents=True, exist_ok=True)
+        q22 = audio.resample(joined, sr, audio.SR_WORDS)
+        tag = unit if several else safe(a.speaker) or "Speaker"
+        track = f"{a.question_exhibit}_seg_{safe(sources['question'].stem)}_ques_{tag}.wav"
+        audio.save_pcm16(work / track, q22, audio.SR_WORDS)
+        audio.save_pcm16(work / specimen_track, s22, audio.SR_WORDS)
+
+        checked = Path(a.words) if a.words else None
+        if checked and checked.is_dir():
+            checked = checked / unit / "clue_words.csv" if several else checked / "clue_words.csv"
+            if not checked.exists():
+                sys.exit(f"Not found: {checked}")
+        record = {"track": {"name": track, **audio.file_hashes(work / track)}, "specimen_track": specimen_track}
+        if checked:
+            found = read_words(checked, {"question": len(q22) / audio.SR_WORDS, "specimen": len(s22) / audio.SR_WORDS})
+            record["clue_words"] = f"checked file: {checked}"
+        else:
+            if recogniser is None:
+                if not Path(a.asr_model, "tokens.txt").exists():
+                    sys.exit(f"The speech recognition model is missing: {a.asr_model} (see README)")
+                recogniser, words_known = asr.Recogniser(a.asr_model), lexicon.Lexicon()
+                english = asr.english_recogniser(a.english_model)
+                print("Writing down the words. This is the slow part ...", flush=True)
+                heard_specimen = log["specimen_transcript"] = recogniser.words(s22, words_known, english)
+            heard = recogniser.words(q22, words_known, english) if len(q22) >= audio.SR_WORDS * 0.5 else []
+            lines += [(s, e, unit, g) for s, e, g in by_turn(heard, turns[unit] if several else [(0, len(y) / sr)])]
+            found = asr.common_words(heard, heard_specimen, a.max_words, recogniser=recogniser)
+            record.update(clue_words="automatic, not yet checked by an examiner", transcript=heard)
+            write_words(folder / "clue_words.csv", found)
+            write_heard(folder / "heard_words.csv", {"question": heard, "specimen": heard_specimen})
+
+        used = [p for p in found if p["use"]]
+        q11 = audio.resample(q22, audio.SR_WORDS, audio.SR_LPC)
+        wanted = not a.question_speaker or unit == a.question_speaker
+        for i, p in enumerate(used, 1):
+            cut = [x[round(p[side]["start"] * audio.SR_LPC):round(p[side]["end"] * audio.SR_LPC)]
+                   for x, side in ((q11, "question"), (s11, "specimen"))]
+            p["lpc"] = formants.compare_word(*cut, band_q, band_s)
+            if wanted:
+                p["figure"] = str(work / f"word_{i:02d}.png")
+                figure.draw(p["figure"], *cut, p["lpc"], band_q, band_s)
+        unit_voice = embed(speech, sr)
+        pairs = [(h, q, c) for p in used for h, q, c in zip(p["lpc"]["history"], p["lpc"]["question"], p["lpc"]["control"])]
+        score = {"speaker": unit, "seconds": len(speech) / sr, "words": len(used),
+                 "matched": sum(h["tick"] for h, _, _ in pairs),
+                 "measured": sum(q["stable"] and c["stable"] for _, q, c in pairs),
+                 "cosine": None if unit_voice is None or specimen_voice is None else voice.cosine(unit_voice, specimen_voice)}
+        scores.append(score)
+        record.update(score=score, words=[{k: v for k, v in p.items() if k != "figure"} for p in found])
+        log["speakers"][unit] = record
+        if wanted:
+            ready.append((unit, folder, found, used, record))
+
+    if recogniser is not None:
+        log["other_script"] = recogniser.other_script
+        write_transcript(out / "transcript.txt", lines, heard_specimen, {k: v.name for k, v in sources.items()})
+    log["verdict"] = docx_reports.verdict_text(scores, a.threshold)
+    log["settings"] = {"same_voice": diarize.SAME_VOICE, **formants.SETTINGS, "cosine_threshold": a.threshold}
+    made = 0
+    for unit, folder, found, used, record in ready:
+        if not used:
+            print(f"{unit}: no word was recognised in both recordings, so no reports were made. "
+                  f"Words can be added by hand in {folder / 'clue_words.csv'}.")
+            for name in (DURATION, HISTORY, LPC):              # do not leave an older run's report behind
+                (folder / name).unlink(missing_ok=True)
+            continue
+        name = unit if several else a.speaker
+        case = {"ml_case": a.ml_case, "cr_no": a.cr_no, "police_station": a.police_station, "speaker": a.speaker,
+                "question_file": sources["question"].name + (f" ({unit})" if several else ""),
+                "specimen_file": sources["specimen"].name, "question_speaker": unit,
+                "question_exhibit": a.question_exhibit, "specimen_exhibit": a.specimen_exhibit,
+                "question_label": f"{a.question_exhibit}_seg_{sources['question'].stem}_ques ({name})",
+                "specimen_label": f"{a.specimen_exhibit}_Specimen ({sources['specimen'].stem})"}
+        original = lambda side, ex: {**log["files"][side], "name": f"{ex} original: {log['files'][side]['name']}"}
+        hashes = [original("question", a.question_exhibit), original("specimen", a.specimen_exhibit),
+                  {**record["track"], "name": ("Separated voice: " if several else "Working copy: ") + record["track"]["name"]}]
+        docx_reports.duration_sheet(folder / DURATION, case, found, hashes)
+        docx_reports.formant_history(folder / HISTORY, case, used, hashes)
+        docx_reports.lpc_results(folder / LPC, case, used, hashes, scores, a.threshold, a.average)
+        record["reports"] = {n: audio.file_hashes(folder / n) for n in (DURATION, HISTORY, LPC)}
+        made += 1
+        unsure = sum(bool(p["check"]) for p in used)
+        print(f"{unit}: {len(used)} clue words. Reports are in {folder}"
+              + (f"\n  {unsure} marked * are not certain. Listen to them first." if unsure else ""))
+    (out / "analysis_record.json").write_text(json.dumps(log, indent=1, ensure_ascii=False), encoding="utf-8")
+    for s in scores:
+        print(f"  {s['speaker']}: cosine similarity {'-' if s['cosine'] is None else format(s['cosine'], '.4f')}")
+    print("\n" + log["verdict"] + "\nThis is a measurement, not proof of identity.\n")
+    if not made:
+        sys.exit(1)
+    print("Listen to the words in clue_words.csv before using the reports.")
+    if not a.words:
+        print("transcript.txt has everything that was said, and heard_words.csv the time of every word.")
+
+
+if __name__ == "__main__":
+    main()

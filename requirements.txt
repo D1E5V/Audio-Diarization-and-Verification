@@ -1,0 +1,7 @@
+numpy==1.26.4
+scipy==1.17.1
+soundfile==0.14.0
+matplotlib==3.11.2
+python-docx==1.2.0
+onnxruntime==1.32.0
+sherpa-onnx==2.0.4

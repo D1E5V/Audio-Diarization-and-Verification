@@ -1,0 +1,9 @@
+Models and data used by this software, with their licences
+
+- Omnilingual ASR CTC 1B (Meta): Apache License 2.0
+- Whisper large-v3 turbo (OpenAI): MIT
+- pyannote segmentation 3.0 (CNRS): MIT. File: models/segmentation.onnx
+- ECAPA-TDNN voice model: the project's own file, converted to ONNX. File: models/ecapa.onnx
+- Word list, rfsl_reports/words.tsv.gz: made from wordfreq by Robyn Speer (data CC BY-SA 4.0) and FLEURS by Google
+  (CC BY 4.0). The list was filtered and merged, and is shared under CC BY-SA 4.0.
+- rfsl_reports/hindi_start.wav: eight seconds from two FLEURS recordings (CC BY 4.0), shortened and joined.
