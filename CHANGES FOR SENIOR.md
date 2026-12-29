@@ -1,3 +1,86 @@
+# Version 5.6: verification with a likelihood ratio
+
+Copy the files over 5.5 (or 5.4). No new Python packages.
+
+New files, which must be packed into the app:
+
+- `rfsl_reports/likelihood.py`
+- `models/voices.npz` (6 MB)
+
+What changed:
+
+- **The answer (Match, Not certain, No match) now comes from a likelihood ratio**, as step 12 of the specification asks for, not from the cosine similarity. Match: 100 or more. No match: below 0.1. Between them the examiner decides. Please remove the 0.45 and 0.60 limits from the app.
+- Why: the cosine similarity depends on the kind of sound. In our tests two different people reached over 70% when both recordings were from a phone, and the right person only 50% when one was.
+- Three voice models are used together, corrected for the kind of sound, and compared with about 300 other people.
+- `--match` and `--no-match` are now likelihood ratios.
+- Reports: the table in `LPC RESULTS_.docx` has the likelihood ratio and its meaning in words. The cosine similarity is still there.
+
+For the app:
+
+    from rfsl_reports import voice, likelihood
+    model   = voice.VoiceModel("models/ecapa.onnx", ["models/voice2.onnx", "models/voice3.onnx", "models/voice4.onnx"])
+    compare = likelihood.Likelihood("models/voices.npz")
+    # sound: 16 kHz, mono, numbers from -1 to 1, only the speech of one person (diarize.extract with gap=0), 2 s or more
+    ratio  = compare.ratio(model.prints(question), model.prints(specimen), len(question) / 16000)
+    answer = likelihood.result(ratio)     # "Match", "Not certain" or "No match"
+    likelihood.text(ratio), likelihood.support(ratio)     # to show on the screen
+
+Show `likelihood.text(ratio)`, not a ring or a percentage: a likelihood ratio is not a percentage.
+
+Measured results:
+
+- Likelihood ratio (version 5.6), always on people who were not used to make the settings, and only against people of the same sex. 92 readers (Hindi, Marathi, English, Urdu, Punjabi, Odia, Telugu) with clean, camera, loud, crowd, CCTV and phone sound, and 223 English speakers recorded in real rooms (VOiCES), with another reading as the specimen:
+
+  | Speech in the question | Right person: Match | Not certain | No match | Wrong person: Match | Not certain |
+  |---|---|---|---|---|---|
+  | 2 s | 47% | 49% | 3.6% | 0.02% | 36% |
+  | 5 s | 63% | 36% | 1.5% | 0.01% | 25% |
+  | 16 s, real rooms | 68% | 31% | 1.8% | under 0.01% | 13% |
+  | 35 s | 66% | 34% | 0.2% | none | 12% |
+
+  With a whole kind of sound (phone, crowd or far microphone) left out of the settings, a wrong person reached 100 in at most 0.2% of the comparisons. The specimens in this test were only 16 to 40 s long.
+- Is the specimen speaker in the recording: 28 whole recordings of 30 to 45 minutes with 25 suspects whose voices were not used for the settings, from finding the speakers to the answer. Suspect in the recording (75 checks): 60 Match, 13 Not certain, 2 No match, never a match with the wrong speaker. Suspect not in it (464 checks, same sex as somebody in it): no Match, 199 Not certain, 265 No match. With the old limits of 60% and 45% it was 58, 11 and 6, and 3 wrong matches, 88 and 373. So the new answer is safer, but it says "Not certain" more often. These settings were made without the Odia and Telugu readers; the ones in the package also use them.
+
+Below is the text of 5.5 and 5.4, for the app. The limits of 60% and 45% in it no longer apply.
+
+# Version 5.5: better words, and the word tally
+
+Copy the files over 5.4. No new Python packages. The speakers are found exactly as in 5.4.
+
+New files, which must be packed into the app:
+
+- `rfsl_reports/language.py`
+- `models/language/words-hi.npz` (18 MB) and `models/language/words-mr.npz` (6 MB)
+
+`rfsl_reports/lexicon.py` and `rfsl_reports/words.tsv.gz` are no longer used and can be deleted.
+
+What changed:
+
+- **Reports start again.** In 5.4 `make_reports.py` stopped with a TypeError at the start. Please do not use the 5.4 reports part.
+- **Words.** For Hindi and Marathi, the letters heard are now combined with counts of which words normally follow each other. A piece with many doubtful words is read a second time in two halves.
+- **Word tally.** New report `WORD TALLY.docx` and table `word_tally.csv`: every word said in both recordings, how often in each, and when, by priority (High 3 or more syllables, Medium 2, Low 1). For a screen in the app, use the `tally` part of `analysis_record.json`, or `asr.common_words(...)` and `asr.tally(...)`.
+- **Correction.** Our earlier accuracy for Hindi (89%) and Marathi (77%) was too good: the old word list had been made with words of the test sentences in it. The new counts come from Wikipedia only.
+
+Measured results:
+
+- Words, on 306 sentences that were not used to choose settings. Wrong words of 100 (left out, added or different; spellings that sound the same count as right):
+
+  | | Hindi | Marathi | English |
+  |---|---|---|---|
+  | All | 21 | 24 | 15 |
+  | Clean | 13 | 13 | 4 |
+  | Camera | 10 | 17 | 8 |
+  | Camera, loud noise | 21 | 27 | 16 |
+  | CCTV | 20 | 24 | 6 |
+  | Phone | 19 | 25 | 28 |
+  | Loud crowd | 43 | 36 | 28 |
+
+  Without the language counts it was 28 for Hindi and 31 for Marathi. Of the words without `*`, 95% (Hindi), 90% (Marathi) and 96% (English) were right; of the words with `*`, 54%, 49% and 66%. The sentences are read aloud with added noise. Free talk in real recordings can be harder. The accuracy given with versions 3 to 5.4 (Hindi 89%, Marathi 77%) was too good, because the word list of those versions contained the words of the test sentences.
+- Whole cases (version 5.5), four made-up cases of two 30-minute recordings, evidence with two speakers and the suspect. Wrong words of 100 in the evidence: Hindi 8, English 8, loud Hindi 15, Marathi 23; in the specimen: 11, 13, 7 and 33.
+- Word tally on the same cases: of the 806 words that were really said on both sides, 665 were listed (Hindi 107 of 110, loud Hindi 95 of 108, English 252 of 296, Marathi 211 of 292). Of the 531 listed without `*`, 510 were right. Both counts were exact for 534 of the 665, and at most one off for 632. So the counts must be checked by listening before they are used.
+
+Below is the text of 5.4, for the app.
+
 # Version 5.4: speakers in long recordings, and joined audio per speaker
 
 Copy the files over 5.1 or any older version. No new Python packages. Compared with 5.1, two files are new: `models/voice3.onnx` (26 MB) and `models/voice4.onnx` (71 MB). `rfsl_reports/near_voice.json` changed and must match `diarize.py`. Pack all of them into the app, or it will not start. Compared with 4.4, `near_voice.json` is also new. Compared with 3.3, `models/speech.onnx` and `models/voice2.onnx` are also new.
@@ -61,7 +144,5 @@ Joining takes seconds, so the button can work for any speaker without finding th
    Known limits: with a loud real crowd, a crowd voice near the microphone can still be counted as a person (P06, Q02, Q07, Q09, Q11). In Q04 the count is right, but about one minute of crowd talk is in the joined audio of the four people, who speak for only 17 seconds together. The examiner should listen to the joined audio.
 
 `RESULTS.xlsx` has our result for every recording, including the wrong ones. The app should give the same.
-
-The speech-to-text and verification code in this package also changed for long recordings, but that work is on hold and is not finished.
 
 5.4 needs about 1.2 to 1.7 times as long as 5.1 (a 35-minute recording with a crowd: 73 seconds instead of 63 on our 4-core test machine).

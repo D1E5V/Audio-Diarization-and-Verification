@@ -7,7 +7,7 @@ from docx import Document
 from scipy.signal import lfilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rfsl_reports import asr, audio, diarize, docx_reports, formants, lexicon  # noqa: E402
+from rfsl_reports import asr, audio, diarize, docx_reports, formants, language, likelihood  # noqa: E402
 from rfsl_reports.roman import romanise  # noqa: E402
 
 SR = audio.SR_LPC
@@ -76,12 +76,12 @@ def test_long_words_come_first():
 
 
 def test_score_tables(tmp_path):
-    scores = [dict(speaker="SPEAKER_00", seconds=9.0, words=3, matched=6, measured=8, cosine=0.61),
-              dict(speaker="SPEAKER_01", seconds=0.4, words=0, matched=0, measured=0, cosine=None)]
+    scores = [dict(speaker="SPEAKER_00", seconds=9.0, words=3, matched=6, measured=8, cosine=0.61, ratio=250.0),
+              dict(speaker="SPEAKER_01", seconds=0.4, words=0, matched=0, measured=0, cosine=None, ratio=None)]
     doc = docx_reports._document()
-    docx_reports.score_tables(doc, scores, "SPEAKER_00", (0.60, 0.45), False)
+    docx_reports.score_tables(doc, scores, "SPEAKER_00", (100, 0.1), False)
     rows = [[c.text for c in r.cells] for t in doc.tables for r in t.rows]
-    assert ["SPEAKER_00", "9.0 s", "61.0%", "Match"] in rows
+    assert ["SPEAKER_00", "9.0 s", "61.0%", "250", "Moderately strong support for the same person", "Match"] in rows
     assert ["SPEAKER_00", "3", "6 of 8", "75.0%", "61.0%"] in rows
     assert ["SPEAKER_01", "0", "-", "-", "-"] in rows
 
@@ -96,8 +96,8 @@ class FitsEverywhere:
 
 
 def pair_up(q, s, fits):
-    word = lambda t: [{"text": t, "confidence": 0.9, "start": 0.0, "end": 0.9}]
-    return asr.common_words(word(q), word(s), recogniser=FitsEverywhere(fits))
+    word = lambda t, **k: [{"text": t, "confidence": 0.9, "start": 0.0, "end": 0.9, **k}]
+    return asr.common_words(word(q), word(s, unlisted=True), recogniser=FitsEverywhere(fits))
 
 
 @pytest.mark.parametrize("q,s", [("प्रदूषण", "प्रदुशन"), ("ठंड", "ठन्ड"), ("ठंड", "थंड"), ("दिल्ली", "दिली"),
@@ -114,10 +114,13 @@ def test_different_words_are_not_paired():
     assert pair_up("प्रदूषण", "अधिकारी", {"प्रदूषण", "अधिकारी"}) == []      # spelling not close
     assert pair_up("दूसरे", "दूसरी", {"दूसरे", "दूसरी"}) == []
     assert pair_up("घर", "कर", {"घर", "कर"}) == []
+    word = lambda t: [{"text": t, "confidence": 0.9, "start": 0.0, "end": 0.9}]             # both are in the word list
+    assert asr.common_words(word("परिवार"), word("परिवारों"), recogniser=FitsEverywhere({"परिवार", "परिवारों"})) == []
 
 
 def test_same_spelling_is_not_marked():
-    assert pair_up("दिल्ली", "दिल्ली", set())[0]["check"] == ""
+    word = [{"text": "दिल्ली", "confidence": 0.95, "start": 0.0, "end": 0.9}]
+    assert asr.common_words(word, word, recogniser=FitsEverywhere(set()))[0]["check"] == ""
 
 
 @pytest.mark.parametrize("word,letters", [
@@ -127,10 +130,17 @@ def test_words_are_written_in_english_letters(word, letters):
     assert romanise(word) == letters
 
 
-def test_two_words_with_the_same_english_letters_are_not_both_used():
-    say = lambda *ws: [{"text": w, "confidence": 0.95, "start": i, "end": i + 0.4} for i, w in enumerate(ws)]
-    words = asr.common_words(say("की", "कि"), say("कि", "की"))
-    assert [w["word"] for w in words] == ["ki", "ki"] and [w["use"] for w in words] == [True, False]
+def test_every_time_a_word_is_said_is_counted():
+    say = lambda *ws: [{"text": w, "confidence": c, "start": i, "end": i + 0.4} for i, (w, c) in enumerate(ws)]
+    q = say(("की", 0.95), ("कि", 0.99), ("पुलिस", 0.5), ("महत्वपूर्ण", 0.97), ("पुलिस", 0.98), ("घर", 0.9))
+    s = say(("महत्वपूर्ण", 0.99), ("की", 0.96), ("पुलिस", 0.97), ("महत्वपूर्ण", 0.6))
+    words = asr.common_words(q, s)
+    assert [(w["word"], w["priority"], len(w["said"]["question"]), len(w["said"]["specimen"])) for w in words] == [
+        ("mahatvapurn", "High", 1, 2), ("pulis", "Medium", 2, 1), ("ki", "Low", 2, 1)]
+    assert words[1]["question"]["start"] == 4 and [bool(x["check"]) for x in words[1]["said"]["question"]] == [True, False]
+    assert words[2]["question"]["start"] == 0                               # the same spelling as in the specimen
+    assert asr.tally(words) == {"High": dict(words=1, sure=1, question=1, specimen=2), "Medium": dict(words=1, sure=1, question=2, specimen=1),
+                                "Low": dict(words=1, sure=1, question=2, specimen=1)}
 
 
 def test_unsure_words_are_marked():
@@ -142,10 +152,35 @@ def test_unsure_words_are_marked():
     assert mark(unlisted=True) == "question: not in the word list"
 
 
-def test_misheard_word_is_near_the_right_one_in_the_list():
-    known = lexicon.Lexicon()
-    for heard, right in (("ठाइंड", "ठंड"), ("दल्ली", "दिल्ली"), ("धिल्ली", "दिल्ली"), ("प्रडूशन", "प्रदूषण")):
-        assert right in [known.spelling[i] for i in known.close_to(asr.normalise(heard))]
+def test_language_decides_between_spellings_that_sound_alike(tmp_path):
+    """The sound allows कम and काम equally; after राम the counts say काम. A word outside the list is still possible."""
+    words = ["<unk>", "<s>", "</s>", "राम", "काम", "कम"]
+    key = lambda *w: sum(n << (18 * i) for i, n in enumerate(reversed(w)))
+    pairs = sorted([(key(3, 4), -0.1), (key(1, 3), -0.1), (key(1, 4), -0.1)])
+    np.savez(tmp_path / "words-hi.npz", words=np.frombuffer("\n".join(words).encode(), np.uint8), one=np.array([-3, -9, -1, -2, -2, -1.5]),
+             back1=np.zeros(6), keys2=np.array([p[0] for p in pairs], np.uint64), two=np.array([p[1] for p in pairs]), back2=np.zeros(3),
+             keys3=np.array([], np.uint64), three=np.array([]))
+    counts = language.load(tmp_path)
+    assert len(counts) == 1
+    letters = ["", " ", "र", "ा", "म", "क", "ज"]
+
+    def sound(*steps):
+        out = np.full((2 * len(steps), len(letters)), -20.0)
+        for i, options in enumerate(steps):
+            out[2 * i, [letters.index(o) for o in options]] = 0
+            out[2 * i + 1, 0] = 0
+        return out
+    assert language.decode(sound("र", "ा", "म", " ", "क", ("ा", ""), "म"), letters, counts[0], asr.normalise)[0] == [("राम", 0, 4), ("काम", 8, 12)]
+    assert language.decode(sound("र", "ा", "ज", " ", "क", "म"), letters, counts[0], asr.normalise)[0] == [("राज", 0, 4), ("कम", 8, 10)]
+    # Two readings that end in the same two words become one. The better one in sound and language together must stay.
+    first = sound("क", ("ा", ""), "म", " ", "र", "ा", "म", " ", "क", "ा", "म", " ", "र", "ा", "म")
+    first[2, letters.index("ा")] = -1.5
+    assert [w[0] for w in language.decode(first, letters, counts[0], asr.normalise)[0]] == ["काम", "राम", "काम", "राम"]
+
+
+def test_same_sound_is_the_same_word():
+    assert asr.spoken("यहाँ") == asr.spoken("यहा") and asr.spoken("कि") == asr.spoken("की")
+    assert asr.spoken("काम") != asr.spoken("कम")
 
 
 def voices(n, each, spread=0.6, seed=0):
@@ -175,17 +210,31 @@ def test_times_map_back_to_the_recording():
 
 
 def test_verdict():
-    person = lambda name, c: dict(speaker=name, cosine=c)
-    say = lambda *p: docx_reports.verdict_text([person(f"SPEAKER_{i:02d}", c) for i, c in enumerate(p)], (0.60, 0.45))
-    assert say(0.10, 0.71, 0.2).startswith("Match: SPEAKER_01.") and "Also close" not in say(0.10, 0.71, 0.2)
-    assert say(0.10, 0.31).startswith("No match.") and say(0.5, 0.7).count("Also close: SPEAKER_00 (50.0%, not certain)") == 1
-    assert say(0.16, 0.55).startswith("Not certain: SPEAKER_01.") and "examiner must decide" in say(0.16, 0.55)
+    person = lambda name, ratio, seconds=60.0: dict(speaker=name, cosine=None if ratio is None else 0.5, ratio=ratio, seconds=seconds)
+    say = lambda *p: docx_reports.verdict_text([person(f"SPEAKER_{i:02d}", r) for i, r in enumerate(p)], (100, 0.1))
+    assert say(0.02, 400, 0.05).startswith("Match: SPEAKER_01.") and "Also possible" not in say(0.02, 400, 0.05)
+    assert say(0.02, 0.05).startswith("No match.")
+    assert "Also possible: SPEAKER_00 (likelihood ratio 5, not certain)" in say(5, 400)
+    assert "Also possible" not in say(0.5, 400)                                 # below 1 speaks against that person
+    assert say(0.05, 20).startswith("Not certain: SPEAKER_01.") and "examiner must decide" in say(0.05, 20)
     assert say(None).startswith("Not decided")
 
 
 def test_limits():
-    got = [docx_reports.result(c, (0.60, 0.45)) for c in (0.6, 0.5996, 0.5994, 0.45, 0.4494, -0.1, None)]
-    assert got == ["Match", "Match", "Not certain", "Not certain", "No match", "No match", "-"]
+    got = [likelihood.result(r, (100, 0.1)) for r in (1000, 100, 99.9, 0.1, 0.09, None)]
+    assert got == ["Match", "Match", "Not certain", "Not certain", "No match", "-"]
+    assert [likelihood.text(r) for r in (1000, 250, 5.1, 0.099, 0.01, None)] == ["1,000 or more", "250", "5.1", "0.099", "0.01 or less", "-"]
+    assert likelihood.support(0.05) == "Moderate support for different people" and likelihood.support(1.5) == "No support either way"
+
+
+def test_likelihood_ratio_settings():
+    """The same voice print on both sides is the strongest support there is; three unrelated ones support different people."""
+    compare = likelihood.Likelihood(Path(__file__).parent.parent / "models" / "voices.npz")
+    voices = [[mean + spread * np.random.default_rng(k).standard_normal(len(mean)) for mean, spread in ((m, 0.05) for m, _ in compare.correct)] for k in (1, 2)]
+    unit = lambda v: [x / np.linalg.norm(x) for x in v]
+    a, b = unit(voices[0]), unit(voices[1])
+    assert compare.ratio(a, a, 60) == likelihood.MOST and compare.ratio(a, b, 60) < 1
+    assert compare.ratio(a, b, 60) < 10 and compare.ratio(b, a, 60) < 1
 
 
 def test_hesitation_after_a_word_is_not_part_of_it():
@@ -198,7 +247,7 @@ def test_hesitation_after_a_word_is_not_part_of_it():
 def test_a_wrong_correction_in_one_recording_does_not_lose_the_word():
     word = lambda t, h: [{"text": t, "heard": h, "confidence": 0.9, "start": 0.0, "end": 0.9}]
     fits = FitsEverywhere({"प्रदूषण", "प्रदूशन", "प्रडूशन"})                 # प्रदर्शन does not fit the sound
-    found = asr.common_words(word("प्रदर्शन", "प्रदूशन"), word("प्रदूषण", "प्रडूशन"), recogniser=fits)
+    found = asr.common_words(word("प्रदर्शन", "प्रदूशन"), [{**word("प्रदूषण", "प्रडूशन")[0], "unlisted": True}], recogniser=fits)
     assert [p["word"] for p in found] == ["pradushan"] and found[0]["check"]
 
 
@@ -249,9 +298,42 @@ def test_only_speech_parts_are_read():
     assert asr.with_room([(10, 12), (13, 14), (100, 103)], 103.1) == [[9.7, 14.3], [99.7, 103.1]]
 
 
-def test_very_short_speech_is_not_called_no_match():
-    assert docx_reports.result(0.40, (0.6, 0.45), 3.0) == "Not certain"
-    assert docx_reports.result(0.25, (0.6, 0.45), 3.0) == "No match"
-    assert docx_reports.result(0.40, (0.6, 0.45), 30.0) == "No match"
-    scores = [{"speaker": "SPEAKER_00", "cosine": 0.42, "seconds": 60.0}, {"speaker": "SPEAKER_01", "cosine": 0.40, "seconds": 3.0}]
-    assert docx_reports.verdict_text(scores, (0.6, 0.45)).startswith("Not certain: SPEAKER_01")
+def test_program_starts_and_finds_its_models(monkeypatch, tmp_path):
+    import make_reports
+    monkeypatch.setattr(sys, "argv", ["make_reports.py", "--question", str(tmp_path / "no.wav"), "--specimen", "no.wav", "--out", str(tmp_path / "o")])
+    with pytest.raises(SystemExit) as stop:
+        make_reports.main()
+    assert str(stop.value).startswith("Not found")
+
+
+def test_word_tally_report(tmp_path):
+    from docx import Document
+    say = lambda *ws: [{"text": w, "confidence": 0.95, "start": 70.0 + i, "end": 70.4 + i} for i, w in enumerate(ws)]
+    words = asr.common_words(say("महत्वपूर्ण", "घर", "घर", "घर", "घर", "घर"), say("घर", "महत्वपूर्ण"))
+    case = dict(ml_case="1", cr_no="2", speaker="A", police_station="B", question_file="q.mp3", specimen_file="s.mp3")
+    docx_reports.word_tally(tmp_path / "t.docx", case, words, asr.tally(words), (30, 60), [])
+    tables = [[[c.text for c in r.cells] for r in t.rows] for t in Document(tmp_path / "t.docx").tables]
+    assert any(["High", "3 or more syllables", "1", "1", "1", "1"] in t for t in tables)
+    assert any(["2", "ghar", "Low", "5", "1", "01:11, 01:12, 01:13, 01:14 and 1 more", "01:10"] in t for t in tables)
+
+
+def test_stopwatch_adds_up_a_step_that_comes_back(monkeypatch):
+    import make_reports
+    now = iter([0, 10, 75, 95])
+    monkeypatch.setattr(make_reports.time, "monotonic", lambda: next(now))
+    watch = make_reports.Stopwatch()
+    for step in ("speakers", "words", "speakers"):
+        watch.lap(step)
+    assert watch.laps == {"speakers": 30, "words": 65}
+    text = watch.table({"question": 1800})
+    assert "30 min 00 s" in text and "TOTAL" in text and "1 min 35 s" in text
+
+
+def test_nobody_is_compared_with_their_own_voice():
+    """A person who is also among the other voices gets the same answer as when that voice is not there."""
+    compare = likelihood.Likelihood(Path(__file__).parent.parent / "models" / "voices.npz")
+    sides = [[o[n] @ np.linalg.pinv(turn) + mean for o, (mean, turn) in zip(compare.others, compare.correct)] for n in (0, 1)]
+    with_own_voice = compare.ratio(*sides, 30)
+    second = compare.first[1]
+    compare.others, compare.first = [o[second:] for o in compare.others], compare.first[1:] - second
+    assert with_own_voice == compare.ratio(*sides, 30) == likelihood.MOST

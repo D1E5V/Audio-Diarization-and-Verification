@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-from rfsl_reports import voice
+from rfsl_reports import likelihood
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "reports" / "tests"
@@ -41,7 +41,7 @@ CASES = {
     "14": ("Cut off, under 2 seconds", "14_cut_off.wav", "01_specimen.wav", 1, ["Not decided"], None, None),
     "15": ("Tone without a voice", "15_tone_no_speech.wav", "01_specimen.wav", None, None, None, NO_SPEECH),
     "16": ("Hindi against English", "01_question.wav", "06_specimen.wav", 1, ["No match"], None, None),
-    "17": ("Hindi, different woman", "01_question.wav", "03_specimen.wav", 1, ["No match"], None, None),
+    "17": ("Hindi, different woman", "01_question.wav", "03_specimen.wav", 1, ["No match", "Not certain"], None, None),
     "18": ("Marathi, same sentences", Q, S, 1, ["Match"], None, None),
 }
 
@@ -68,9 +68,9 @@ def judge(case, folder, printed):
     log = json.loads(record.read_text(encoding="utf-8"))
     found = log["speakers"]
     answer = next((a for a in ("Not certain", "Not decided", "No match", "Match") if log["verdict"].startswith(a)), "?")
-    scores = {s: r["score"]["cosine"] for s, r in found.items()}
-    top = max(scores, key=lambda s: -9 if scores[s] is None else scores[s])
-    shown = "-" if scores[top] is None else f"{max(scores[top], 0):.1%}"
+    scores = {s: r["score"]["ratio"] for s, r in found.items()}
+    top = max(scores, key=lambda s: (-9 if scores[s] is None else scores[s], found[s]["score"]["cosine"] or -9))
+    shown = "-" if scores[top] is None else f"{likelihood.text(scores[top])}, cosine {max(found[top]['score']['cosine'], 0):.1%}"
     problems = []
     if len(found) != speakers:
         problems.append(f"{len(found)} speakers, expected {speakers}")
@@ -91,8 +91,6 @@ def main():
     unknown = [c for c in cases if c not in CASES]
     if unknown:
         sys.exit(f"Unknown case: {' '.join(unknown)}. Use 01 to 18, or --all.")
-    if not hasattr(voice, "NO_MATCH"):
-        sys.exit("This folder does not have version 3.3 yet. Copy the files from nanded-update-v3.3.zip into it first.")
     audio = find_audio()
     print(f"Test recordings: {audio}")
     lines = []

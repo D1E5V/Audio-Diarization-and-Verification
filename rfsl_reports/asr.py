@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
+from . import language
 from .audio import SR_WORDS, resample
 from .roman import romanise
 
@@ -16,6 +17,8 @@ BLANK = 0
 LONGEST_START, LONGEST_END = 0.2, 0.35      # seconds a word may reach before its first and after its last letter
 OTHER_SCRIPT = 0.03        # how much the model may prefer another script before it is asked again
 ENGLISH_FIT = -2.5         # average letter score below which the English model's words are not used
+SPLIT_FROM = 6.0           # seconds; a piece at least this long can be read again in two halves
+TOO_DOUBTFUL = 0.4         # if more than this share of its words is doubtful
 UNSURE = 0.90              # words recognised with less confidence than this are marked for listening
 
 
@@ -111,10 +114,10 @@ class Recogniser:
     def text(self, y, sr):
         return " ".join(w["text"] for w in self._raw_words(resample(y, sr, 16000), 0.0))
 
-    def words(self, y22, lexicon=None, english=None, speech=None, progress=None):
+    def words(self, y22, languages=(), english=None, speech=None, progress=None):
         """Transcribe a 22,050 Hz track. Returns words with start/end in seconds.
 
-        `english` is a second recogniser for the parts spoken in English; `lexicon` corrects misheard spellings.
+        `english` is a second recogniser for the parts spoken in English; `languages` are the Hindi and Marathi word counts.
         `speech` is a list of (start, end) in seconds: only these parts are read, which saves the hours that a long
         recording with little talk would take, and keeps words from being "heard" in noise.
         `progress` is called with the share that is done.
@@ -127,9 +130,11 @@ class Recogniser:
             words = []
             for a, b in _chunks(y16[first:last], 16000):
                 a, b = a + first, b + first
-                part = self._raw_words(y16[a:b], a / 16000, keep)
-                if english is not None and mostly_english(part):
-                    part = self._english(english, y16[a:b], keep[-1]) or part
+                part, _, scores = self._read(y16[a:b], a / 16000, languages)
+                if english is not None and mostly_english(part) and scores:
+                    joined = tuple(np.concatenate(x) for x in zip(*scores))
+                    part = self._english(english, y16[a:b], joined) or part
+                keep += scores
                 words += part
                 done += b - a
                 if progress:
@@ -142,9 +147,57 @@ class Recogniser:
         if keep:
             heard.scores = np.concatenate([k[0] for k in keep])
             heard.times = np.concatenate([k[1] for k in keep])
-            if lexicon is not None:
-                lexicon.correct(heard, self)
         return heard
+
+    def _read(self, y16, offset, languages, again=True):
+        """The words of one piece, how well they fit (sound and language together), and the letter scores.
+
+        Now and then the recogniser loses its way and drops letters or a whole sentence. So a piece with many doubtful
+        words is also read in two halves, and the reading that fits best is kept.
+        """
+        keep = []
+        words, fit = self._raw_words(y16, offset, keep), 0.0
+        if not words or not languages or mostly_english(words):
+            return words, fit, keep
+        words, fit = self._likely(languages, words, keep[-1])
+        if again and len(y16) >= SPLIT_FROM * 16000 and np.mean([bool(doubt(w)) for w in words]) > TOO_DOUBTFUL:
+            middle, around = len(y16) // 2, int(1.8 * 16000)
+            env = np.convolve(y16[middle - around:middle + around] ** 2, np.ones(3200) / 3200, "same")
+            cut = middle - around + int(env.argmin())
+            a = self._read(y16[:cut], offset, languages, False)
+            b = self._read(y16[cut:], offset + cut / 16000, languages, False)
+            if a[0] and b[0] and a[1] and b[1] and a[1] + b[1] > fit:
+                return a[0] + b[0], a[1] + b[1], a[2] + b[2]
+        return words, fit, keep
+
+    def _likely(self, languages, raw, scores):
+        """The words that fit both the sound and the language, timed, and their score. `raw` are the words by sound alone."""
+        part = Heard()
+        part.scores, part.times = scores
+        letters = ["" if k == BLANK else self.tokens[int(k)] for k in self.kept]
+        (texts, score), counts = max(((language.decode(part.scores, letters, c, normalise), c) for c in languages), key=lambda f: f[0][1])
+        out = []
+        for text, a, b in texts:
+            if not normalise(text):
+                continue
+            first, last = float(part.times[a]), float(part.times[b])
+            near = [w for w in raw if w["first"] < last + 0.03 and w["last"] > first - 0.03]
+            word = {"text": text, "first": first, "last": last}
+            by_sound = "".join(w["text"] for w in near)
+            if spoken(by_sound) == spoken(text):
+                word["confidence"] = min(w["confidence"] for w in near)
+            else:                                              # the language changed what the sound alone gave
+                word["confidence"] = min([UNSURE - 0.01] + [w["confidence"] for w in near])
+                word["heard"] = by_sound or text
+            if normalise(text) not in counts.number:
+                word["unlisted"] = True
+            out.append(word)
+        # Where the sound is unclear the language can prefer to say nothing. What was heard there is kept, to be checked.
+        for w in raw:
+            covered = sum(max(0.0, min(w["last"], o["last"]) - max(w["first"], o["first"]) + 0.02) for o in out)
+            if covered <= 0 and len(normalise(w["text"])) > 1:
+                out.append({**w, "kept": True, "confidence": min(w["confidence"], UNSURE - 0.01), "unlisted": normalise(w["text"]) not in counts.number})
+        return sorted(out, key=lambda w: w["first"]), score
 
     def _english(self, english, y16, scores):
         """The English recogniser's words, timed with this model. None if they do not fit the sound."""
@@ -357,6 +410,13 @@ def normalise(word):
     return re.sub(r"[^\w\u0900-\u097f]", "", unicodedata.normalize("NFC", w))
 
 
+@lru_cache(maxsize=None)
+def spoken(word):
+    """How a word sounds, in English letters: long and short i and u, and a nasal vowel, are written in many ways."""
+    w = normalise(word).replace("\u0902", "").replace("\u0940", "\u093f").replace("\u0942", "\u0941")
+    return romanise(w)
+
+
 KEEP = ("text", "heard", "unlisted", "confidence", "start", "end")      # what a clue word remembers
 LISTED = 1.5               # advantage of a spelling from the word list when two spellings are paired
 PRIORITIES = ("High", "Medium", "Low")
@@ -515,8 +575,8 @@ def similar_words(question, specimen, recogniser, taken, min_duration):
     options = []
     for _, q, _ in pool(question):
         for _, s, _ in pool(specimen):
-            if q["joined"] and s["joined"]:
-                continue
+            if q["joined"] and s["joined"] or not (q.get("unlisted") or s.get("unlisted")):
+                continue                                       # two listed words are two words: parivar / parivaron
             found = [d for tq in forms(q) for ts in forms(s) if (d := agree(tq, ts, q, s)) is not None]
             if found:
                 options.append((min(found), q, s, best_name(q, s)))
@@ -539,46 +599,72 @@ def similar_words(question, specimen, recogniser, taken, min_duration):
 
 
 def common_words(question, specimen, limit=12, min_duration=0.12, recogniser=None):
-    """All words spoken in both tracks, chosen without looking at how similar the voices sound.
+    """All words spoken in both tracks, with how often, chosen without looking at how similar the voices sound.
 
-    A word said several times is represented by the occurrence recognised with the
-    highest confidence. The first `limit` words in priority order are marked for use.
-    With a recogniser, words spelled a little differently in the two tracks are paired
-    too, and marked in `check` for a person to confirm.
+    Spellings that sound the same (कि / की) count as one word. A word said several times is represented by the time
+    it was heard most clearly, with the same spelling on both sides if there is one. `said` has every time it was said.
+    The first `limit` words in priority order are marked for use. With a recogniser, a word that is not in the word
+    list is also paired with one spelled a little differently, and marked in `check` for a person to confirm.
     """
-    def best(words):
+    def group(words):
         found = {}
         for w in words:
-            key = normalise(w["text"])
-            if not key or w["end"] - w["start"] < min_duration:
-                continue
-            if key not in found or w["confidence"] > found[key]["confidence"]:
-                found[key] = w
+            if normalise(w["text"]):
+                found.setdefault(spoken(w["text"]), []).append(w)
         return found
 
-    q, s = best(question), best(specimen)
-    same = [k for k in q if k in s]
+    long_enough = lambda words: [w for w in words if w["end"] - w["start"] >= min_duration]
+    clearest = lambda words: max(words, key=lambda w: w["confidence"])
     slim = lambda w: {k: w[k] for k in KEEP if k in w}
-    pairs = [{"word": q[k]["text"], "question": slim(q[k]), "specimen": slim(s[k])} for k in same]
+    q, s = group(question), group(specimen)
+    pairs = []
+    for k in q:
+        a, b = long_enough(q[k]), long_enough(s.get(k, []))
+        if not a or not b:
+            continue
+        both = {normalise(w["text"]) for w in a} & {normalise(w["text"]) for w in b}
+        options = [[clearest([w for w in side if normalise(w["text"]) == t]) for side in (a, b)] for t in sorted(both)]
+        x, y = max(options, key=lambda o: min(w["confidence"] for w in o)) if options else (clearest(a), clearest(b))
+        pairs.append({"word": x["text"], "question": slim(x), "specimen": slim(y)})
     if recogniser is not None:
-        pairs += similar_words(question, specimen, recogniser, set(same), min_duration)
+        taken = {normalise(w["text"]) for k in q if k in s for w in q[k] + s[k]}
+        pairs += similar_words(question, specimen, recogniser, taken, min_duration)
     for p in pairs:
+        p["said"] = {side: every_time(p[side]["text"], words, p[side]) for side, words in (("question", q), ("specimen", s))}
         p["priority"] = priority(p["word"])
         p["script"], p["word"] = p["word"], romanise(p["word"])
         p["check"] = p.get("check") or "; ".join(
             f"{side}: {why}" for side in ("question", "specimen") if (why := doubt(p[side])))
     pairs, seen = by_priority(pairs), set()
-    for p in pairs:                                              # की and कि are both "ki": use only one of them
+    for p in pairs:                                              # two words can still look the same in English letters
         p["use"] = len(seen) < limit and p["word"] not in seen
         if p["use"]:
             seen.add(p["word"])
     return pairs
 
 
+def every_time(text, words, known):
+    """All the times a word was said. `words` are lists by how they sound; `known` is used if the word is not in them."""
+    return [{"start": w["start"], "end": w["end"], "check": w.get("check", doubt(w))} for w in words.get(spoken(text), [])] or [
+        {"start": known["start"], "end": known["end"], "check": "added by hand or joined"}]
+
+
+def tally(pairs):
+    """{priority: {words, sure, question, specimen}}: shared words, those that need no check, and how often they were said."""
+    out = {level: {"words": 0, "sure": 0, "question": 0, "specimen": 0} for level in PRIORITIES}
+    for p in pairs:
+        row = out[p["priority"]]
+        row["words"] += 1
+        row["sure"] += not p["check"]
+        for side in ("question", "specimen"):
+            row[side] += len(p["said"][side])
+    return out
+
+
 def doubt(w):
     """Why a person should listen to this word, or nothing."""
     if w.get("heard") and romanise(w["heard"]) != romanise(w["text"]):
         return f"sounded like {romanise(w['heard'])}"
-    if w["confidence"] < UNSURE:
+    if w.get("heard") or w["confidence"] < UNSURE:
         return "not heard clearly"
     return "not in the word list" if w.get("unlisted") else ""

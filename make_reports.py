@@ -18,13 +18,15 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from rfsl_reports import asr, audio, diarize, docx_reports, figure, formants, lexicon, voice
+from rfsl_reports import asr, audio, diarize, docx_reports, figure, formants, language, likelihood, voice
 from rfsl_reports.roman import romanise
 
 HERE = Path(__file__).resolve().parent
 DURATION, HISTORY, LPC = "Final clueword duration sheet.docx", "FORMANT HISTORY PATTERN.docx", "LPC RESULTS_.docx"
+TALLY = "WORD TALLY.docx"
 LONG = 120                 # seconds; in longer recordings only the parts with speech are written down
 COLUMNS = ["use", "priority", "word", "question_start", "question_end", "specimen_start", "specimen_end",
            "question_confidence", "specimen_confidence", "check", "original_script"]
@@ -42,6 +44,30 @@ def write_words(path, pairs):
             q, s = p["question"], p["specimen"]
             w.writerow(["yes" if p["use"] else "no", p["priority"], p["word"], *(f"{v:.3f}" for v in (q["start"], q["end"], s["start"], s["end"])),
                         *(f"{x['confidence']:.0%}" if x.get("confidence") is not None else "" for x in (q, s)), p.get("check", ""), p.get("script", "")])
+
+
+def write_tally(path, pairs):
+    """Every shared word with how often, and every time, it was said. High priority first."""
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["priority", "word", "times_in_question", "times_in_specimen", "check", "when_in_question", "when_in_specimen", "original_script"])
+        for p in pairs:
+            q, s = p["said"]["question"], p["said"]["specimen"]
+            when = lambda said: " ".join(docx_reports.clock(x["start"]) + ("*" if x["check"] else "") for x in said)
+            w.writerow([p["priority"], p["word"], len(q), len(s), p.get("check", ""), when(q), when(s), p.get("script", "")])
+
+
+def count_again(pairs, path):
+    """After the examiner has checked clue_words.csv, the words are counted again in heard_words.csv."""
+    heard = {"question": {}, "specimen": {}}
+    if path.exists():
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            for r in csv.DictReader(f):
+                text = r["original_script"] or r["word"]
+                word = {"text": text, "start": float(r["start"]), "end": float(r["end"]), "confidence": as_fraction(r["confidence"])}
+                heard[r["recording"]].setdefault(asr.spoken(text), []).append({**word, "check": r["check"]})
+    for p in pairs:
+        p["said"] = {side: asr.every_time(p["script"] or p["word"], words, p[side]) for side, words in heard.items()}
 
 
 def write_heard(path, tracks):
@@ -151,6 +177,24 @@ def progress(what):
     return show
 
 
+class Stopwatch:
+    """How long each step takes. A step that comes back, such as the words of a second speaker, is added up."""
+
+    def __init__(self):
+        self.last, self.laps = time.monotonic(), {}
+
+    def lap(self, step):
+        now = time.monotonic()
+        self.laps[step] = self.laps.get(step, 0) + now - self.last
+        self.last = now
+
+    def table(self, lengths):
+        clock = lambda s: f"{int(s) // 60:4d} min {int(s) % 60:02d} s"
+        rows = [(f"Length of the {side} recording", s) for side, s in lengths.items()] + list(self.laps.items())
+        rows.append(("TOTAL TIME TAKEN", sum(self.laps.values())))
+        return "\n".join(["TIME", *(f"  {name:40s}{clock(s)}" for name, s in rows)])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--question", required=True, help="crime recording (any format FFmpeg can read)")
@@ -159,16 +203,18 @@ def main():
     ap.add_argument("--question-speaker", help="write reports only for this speaker, e.g. SPEAKER_01")
     ap.add_argument("--words", help="rebuild from checked clue words: the earlier output folder, or one CSV file")
     ap.add_argument("--max-words", type=int, default=12)
-    ap.add_argument("--match", type=as_fraction, default=voice.MATCH, help="cosine similarity from which it is a match, e.g. 60%%")
-    ap.add_argument("--no-match", type=as_fraction, default=voice.NO_MATCH,
-                    help="cosine similarity below which it is no match, e.g. 45%%; in between the result is Not certain")
+    ap.add_argument("--match", type=float, default=likelihood.MATCH, help="likelihood ratio from which it is a match")
+    ap.add_argument("--no-match", type=float, default=likelihood.NO_MATCH,
+                    help="likelihood ratio below which it is no match; in between the result is Not certain")
     ap.add_argument("--average", action="store_true", help="also show a plain average of LPC match and cosine similarity")
     ap.add_argument("--asr-model", default=str(HERE / "models" / "asr-1b"), help="speech recognition model folder")
+    ap.add_argument("--word-counts", default=str(HERE / "models" / "language"), help="folder with the Hindi and Marathi word counts")
     ap.add_argument("--english-model", default=str(HERE / "models" / "english"), help="Whisper turbo folder, for English speech")
     ap.add_argument("--speaker-model", default=str(HERE / "models" / "segmentation.onnx"), help="pyannote segmentation model")
     ap.add_argument("--speech-model", default=str(HERE / "models" / "speech.onnx"), help="Silero speech detector")
     ap.add_argument("--more-voice-models", nargs="*", default=[str(HERE / "models" / f"voice{i}.onnx") for i in (2, 3, 4)],
                     help="voice models that help to separate the speakers")
+    ap.add_argument("--other-voices", default=str(HERE / "models" / "voices.npz"), help="settings for the likelihood ratio")
     ap.add_argument("--voice-model", default=str(HERE / "models" / "ecapa.onnx"), help="ECAPA voice model")
     for name in ("ml-case", "cr-no", "police-station", "speaker"):
         ap.add_argument(f"--{name}", default="")
@@ -179,7 +225,7 @@ def main():
         ap.error("--no-match cannot be higher than --match")
     limits = (a.match, a.no_match)
 
-    for needed in (a.voice_model, a.speaker_model, a.speech_model, a.more_voice_models):
+    for needed in (a.voice_model, a.speaker_model, a.speech_model, a.other_voices, *a.more_voice_models):
         if not Path(needed).exists():
             sys.exit(f"A model file is missing: {needed}")
     if a.words and not Path(a.words).exists():
@@ -207,7 +253,9 @@ def main():
     y, sr = tracks["question"]
     ys, srs = tracks["specimen"]
     model = voice.VoiceModel(a.voice_model, a.more_voice_models)
+    compare = likelihood.Likelihood(a.other_voices)
     finder = diarize.Diarizer(a.speaker_model, a.speech_model, model.together)
+    clock = Stopwatch()
     print("Finding the speakers ...", flush=True)
     turns, left_out = separate(sources["question"], y, sr, log["files"]["question"]["sha256"], finder, previous)
     log["separation"], log["left_out"] = turns, left_out
@@ -234,7 +282,8 @@ def main():
         print(f"  NOTE: the specimen recording seems to have {count} speakers. Only the one who speaks most is used. "
               "It must have only the known speaker, so listen to it.")
 
-    embed = lambda x, rate: model.embed(audio.resample(x, rate, 16000)) if len(x) >= voice.MIN_SECONDS * rate else None
+    clock.lap("Finding the speakers")
+    embed = lambda x, rate: model.prints(audio.resample(x, rate, 16000)) if len(x) >= voice.MIN_SECONDS * rate else None
     specimen_voice = embed(diarize.extract(ys, srs, known, gap=0), srs)
     band_q, band_s = audio.band_limit(y, sr), audio.band_limit(ys, srs)
     log["files"]["question"]["usable_band_hz"], log["files"]["specimen"]["usable_band_hz"] = round(band_q), round(band_s)
@@ -263,24 +312,35 @@ def main():
         record = {"track": {"name": track, **audio.file_hashes(work / track)}, "specimen_track": specimen_track}
         if checked:
             found = read_words(checked, {"question": len(q22) / audio.SR_WORDS, "specimen": len(s22) / audio.SR_WORDS})
+            count_again(found, checked.with_name("heard_words.csv"))
             record["clue_words"] = f"checked file: {checked}"
         else:
             if recogniser is None:
                 if not Path(a.asr_model, "tokens.txt").exists():
                     sys.exit(f"The speech recognition model is missing: {a.asr_model} (see README)")
-                recogniser, words_known = asr.Recogniser(a.asr_model), lexicon.Lexicon()
+                recogniser, words_known = asr.Recogniser(a.asr_model), language.load(a.word_counts)
                 english = asr.english_recogniser(a.english_model)
                 print("Writing down the words. This is the slow part ...", flush=True)
+                clock.lap("Reports, pictures and voice comparison")
                 heard_specimen = log["specimen_transcript"] = recogniser.words(
                     s22, words_known, english, known if len(ys) > LONG * srs else None, progress("specimen recording"))
+                clock.lap("Words of the specimen recording")
+            clock.lap("Reports, pictures and voice comparison")
             only = turns[unit] if not several and len(y) > LONG * sr else None
             heard = recogniser.words(q22, words_known, english, only, progress(tag)) if len(q22) >= audio.SR_WORDS * 0.5 else []
+            clock.lap("Words of the question recording")
             lines += [(s, e, unit, g) for s, e, g in by_turn(heard, turns[unit] if several else [(0, len(y) / sr)], only)]
             found = asr.common_words(heard, heard_specimen, a.max_words, recogniser=recogniser)
             record.update(clue_words="automatic, not yet checked by an examiner", transcript=heard)
             write_words(folder / "clue_words.csv", found)
             write_heard(folder / "heard_words.csv", {"question": heard, "specimen": heard_specimen})
 
+        if several:                                            # the tally gives times in the original recording
+            for p in found:
+                for x in p["said"]["question"]:
+                    x["start"], x["end"] = (round(diarize.in_recording(x[k], turns[unit]), 3) for k in ("start", "end"))
+        write_tally(folder / "word_tally.csv", found)
+        record["tally"] = asr.tally(found)
         used = [p for p in found if p["use"]]
         q11 = audio.resample(q22, audio.SR_WORDS, audio.SR_LPC)
         wanted = not a.question_speaker or unit == a.question_speaker
@@ -296,7 +356,8 @@ def main():
         score = {"speaker": unit, "seconds": len(speech) / sr, "words": len(used),
                  "matched": sum(h["tick"] for h, _, _ in pairs),
                  "measured": sum(q["stable"] and c["stable"] for _, q, c in pairs),
-                 "cosine": None if unit_voice is None or specimen_voice is None else voice.cosine(unit_voice, specimen_voice)}
+                 "cosine": None if unit_voice is None or specimen_voice is None else voice.cosine(unit_voice[0], specimen_voice[0])}
+        score["ratio"] = None if score["cosine"] is None else compare.ratio(unit_voice, specimen_voice, score["seconds"])
         scores.append(score)
         record.update(score=score, words=[{k: v for k, v in p.items() if k != "figure"} for p in found])
         log["speakers"][unit] = record
@@ -309,11 +370,12 @@ def main():
     log["verdict"] = docx_reports.verdict_text(scores, limits)
     log["settings"] = {"same_voice": diarize.SAME_VOICE, **formants.SETTINGS, "match_from": a.match, "no_match_below": a.no_match}
     made = 0
+    score_seconds = {s["speaker"]: s["seconds"] for s in scores}
     for unit, folder, found, used, record in ready:
         if not used:
             print(f"{unit}: no word was recognised in both recordings, so no reports were made. "
                   f"Words can be added by hand in {folder / 'clue_words.csv'}.")
-            for name in (DURATION, HISTORY, LPC):              # do not leave an older run's report behind
+            for name in (DURATION, TALLY, HISTORY, LPC):              # do not leave an older run's report behind
                 (folder / name).unlink(missing_ok=True)
             continue
         name = unit if several else a.speaker
@@ -327,19 +389,28 @@ def main():
         hashes = [original("question", a.question_exhibit), original("specimen", a.specimen_exhibit),
                   {**record["track"], "name": ("Separated voice: " if several else "Working copy: ") + record["track"]["name"]}]
         docx_reports.duration_sheet(folder / DURATION, case, found, hashes)
+        docx_reports.word_tally(folder / TALLY, case, found, record["tally"],
+                                [score_seconds[unit], sum(e - b for b, e in known)], hashes)
         docx_reports.formant_history(folder / HISTORY, case, used, hashes)
         docx_reports.lpc_results(folder / LPC, case, used, hashes, scores, limits, a.average)
-        record["reports"] = {n: audio.file_hashes(folder / n) for n in (DURATION, HISTORY, LPC)}
+        record["reports"] = {n: audio.file_hashes(folder / n) for n in (DURATION, TALLY, HISTORY, LPC)}
         made += 1
         unsure = sum(bool(p["check"]) for p in used)
+        counts = record["tally"]
+        print(f"{unit}: {sum(c['words'] for c in counts.values())} different words are in both recordings: "
+              + ", ".join(f"{c['words']} {level}" for level, c in counts.items()))
         print(f"{unit}: {len(used)} clue words. Reports are in {folder}"
               + (f"\n  {unsure} marked * are not certain. Listen to them first." if unsure else ""))
+    clock.lap("Reports, pictures and voice comparison")
+    log["seconds_taken"] = {k: round(v, 1) for k, v in clock.laps.items()}
     (out / "analysis_record.json").write_text(json.dumps(log, indent=1, ensure_ascii=False), encoding="utf-8")
     for s in scores:
-        print(f"  {s['speaker']}: cosine similarity {docx_reports.percent(s['cosine'])} ({docx_reports.result(s['cosine'], limits, s['seconds'])})")
+        print(f"  {s['speaker']}: likelihood ratio {likelihood.text(s['ratio'])} ({likelihood.result(s['ratio'], limits)}), "
+              f"cosine similarity {docx_reports.percent(s['cosine'])}")
     print("\n" + log["verdict"] + "\nThis is a measurement, not proof of identity.\n")
     if not made:
         sys.exit(1)
+    print(clock.table({side: len(x) / rate for side, (x, rate) in tracks.items()}) + "\n")
     print("Listen to the words in clue_words.csv before using the reports.")
     if not a.words:
         print("transcript.txt has everything that was said, and heard_words.csv the time of every word.")

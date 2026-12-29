@@ -8,6 +8,8 @@ Models and data used by this software, with their licences
 - ERes2Net, trained on VoxCeleb (3D-Speaker, Alibaba): Apache License 2.0. File: models/voice3.onnx
 - ERes2NetV2, trained on 200,000 speakers (3D-Speaker, Alibaba): Apache License 2.0. File: models/voice4.onnx
 - ECAPA-TDNN voice model: the project's own file, converted to ONNX. File: models/ecapa.onnx
-- Word list, rfsl_reports/words.tsv.gz: made from wordfreq by Robyn Speer (data CC BY-SA 4.0) and FLEURS by Google
-  (CC BY 4.0). The list was filtered and merged, and is shared under CC BY-SA 4.0.
+- models/language/words-hi.npz and words-mr.npz: counts of one, two and three words in a row, made from the text of Hindi and
+  Marathi Wikipedia (June 2023, by its contributors, CC BY-SA). The counts are shared under CC BY-SA 4.0. No articles are included.
 - rfsl_reports/hindi_start.wav: eight seconds from two FLEURS recordings (CC BY 4.0), shortened and joined.
+- models/voices.npz: voice prints (numbers, no sound) of about 300 unnamed readers of FLEURS (Google, CC BY 4.0) and VOiCES
+  (Lab41, SRI International and In-Q-Tel, CC BY 4.0), and settings measured with them. Used for the likelihood ratio.

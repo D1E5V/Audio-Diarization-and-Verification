@@ -4,8 +4,6 @@ Three more models (WeSpeaker ResNet34, 3D-Speaker ERes2Net and ERes2NetV2) help 
 """
 import numpy as np
 
-MATCH = 0.60                # this or more is a match; both limits are starting values, not calibrated on case recordings
-NO_MATCH = 0.45             # below this is no match; between the two the examiner decides
 MIN_SECONDS = 2.0           # with less speech than this the voices are not compared
 PART = 20.0                 # seconds; longer speech is measured in parts, so that memory does not grow with its length
 MOST = 30                   # parts (10 minutes) are enough for a voice print; from longer speech they are taken evenly
@@ -51,20 +49,32 @@ class VoiceModel:
 
     def embed(self, y16):
         """The ECAPA voice print, used for the match score."""
+        return self._over_parts(y16, lambda part: [self._one(part)])[0]
+
+    def prints(self, y16):
+        """The voice prints of ECAPA, ResNet34 and ERes2Net, for the likelihood ratio. The first is the one of `embed`."""
+        return self._over_parts(y16, lambda part: [self._one(part)] + [self._other(m, part) for m in self.others[:2]])
+
+    @staticmethod
+    def _over_parts(y16, measure):
         n = max(1, round(len(y16) / 16000 / PART))
-        parts = np.array_split(y16, n)
-        e = sum(self._one(part) * len(part) for part in parts[::-(-n // MOST)])
+        parts = np.array_split(y16, n)[::-(-n // MOST)]
+        found = [measure(part) for part in parts]
+        sums = [sum(f[m] * len(part) for f, part in zip(found, parts)) for m in range(len(found[0]))]
+        return [e / np.linalg.norm(e) for e in sums]
+
+    @staticmethod
+    def _other(model, y16):
+        s = model.create_stream()
+        s.accept_waveform(16000, np.asarray(y16, np.float32))
+        s.input_finished()
+        e = np.array(model.compute(s))
         return e / np.linalg.norm(e)
 
     def together(self, y16):
         """The voice prints of all models side by side, used to tell the speakers of one recording apart."""
         prints = [self._one(y16)]
-        for model in self.others:
-            s = model.create_stream()
-            s.accept_waveform(16000, np.asarray(y16, np.float32))
-            s.input_finished()
-            e = np.array(model.compute(s))
-            prints.append(e / np.linalg.norm(e))
+        prints += [self._other(model, y16) for model in self.others]
         return np.concatenate(prints) / len(prints) ** 0.5
 
 

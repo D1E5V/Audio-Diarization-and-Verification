@@ -6,6 +6,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
+from . import likelihood
+
 FONT, INDIC_FONT = "Cambria", "Nirmala UI"
 CENTRE = WD_ALIGN_PARAGRAPH.CENTER
 
@@ -67,6 +69,7 @@ def _fields(doc, rows, gap=6):
 
 
 def _cell(cell, text, bold=False, size=None):
+    text = str(text)
     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
     p = cell.paragraphs[0]
     p.alignment = CENTRE
@@ -115,7 +118,7 @@ def _simple_table(doc, header, rows, widths, size=10, height=0.7, mark=None):
     for i, row in enumerate(rows):
         for cell, text in zip(t.rows[i + 1].cells, row):
             _cell(cell, text, i == mark, size)
-    for row in t.rows[:-1]:                                   # keep a short table on one page
+    for row in t.rows[:-1] if len(rows) <= 15 else t.rows[:1]:           # keep a short table on one page
         for cell in row.cells:
             cell.paragraphs[0].paragraph_format.keep_with_next = True
     return t
@@ -151,58 +154,37 @@ def percent(v):
     return "-" if v is None else f"{max(v, 0):.1%}"
 
 
-SHORT, SHORT_LIMIT = 5.0, 0.30      # with under 5 s of speech the same person can score as low as 40%, so "No match" needs less than 30%
-
-
-def no_match_below(limits, seconds=None):
-    return min(limits[1], SHORT_LIMIT) if seconds is not None and seconds < SHORT else limits[1]
-
-
-def result(cosine, limits, seconds=None):
-    """Match, Not certain or No match. `limits` is (match from, no match below); the score is rounded as it is shown."""
-    if cosine is None:
-        return "-"
-    score = round(max(cosine, 0), 3)
-    return "Match" if score >= limits[0] else "No match" if score < no_match_below(limits, seconds) else "Not certain"
-
-
 def verdict_text(scores, limits):
-    """Is the specimen speaker one of the people in the question recording? Based on cosine similarity only."""
-    ranked = sorted((s for s in scores if s["cosine"] is not None), key=lambda s: -s["cosine"])
-    of = lambda s: result(s["cosine"], limits, s.get("seconds"))
+    """Is the specimen speaker one of the people in the question recording? Based on the likelihood ratio."""
+    ranked = sorted((s for s in scores if s["ratio"] is not None), key=lambda s: -s["ratio"] - max(s["cosine"], 0) / 1e6)
+    of = lambda s: likelihood.result(s["ratio"], limits)
     if not ranked:
         return "Not decided: there was too little speech to compare the voices."
-    top = ranked[0]
+    # A clear answer goes first. Without one, somebody who could still be the person goes before those who are not.
+    top = next((s for s in ranked if of(s) == "Match"), None) or next((s for s in ranked if of(s) == "Not certain"), ranked[0])
     answer = of(top)
-    brief = [s for s in ranked if of(s) == "Not certain" and result(s["cosine"], limits) == "No match"]
-    if answer == "No match" and brief:
-        top, answer = brief[0], "Not certain"
     people = f"{len(scores)} speakers were found" if len(scores) > 1 else "One speaker was found"
-    closest = f"{top['speaker']} ({percent(top['cosine'])})"
+    value = f"likelihood ratio {likelihood.text(top['ratio'])}"
     if answer == "No match":
-        return (f"No match. {people} in the question recording and none reached {percent(limits[1])}. "
-                f"The closest was {closest}.")
-    if top in brief:
-        text = (f"Not certain: {top['speaker']}. {people} in the question recording. The closest to the specimen voice was {closest}, "
-                f"but this speaker has only {top['seconds']:.1f} s of speech, which is too little to say that it is not the same person. "
-                "The examiner must decide.")
-    elif answer == "Not certain":
-        text = (f"Not certain: {top['speaker']}. {people} in the question recording. The closest to the specimen voice was "
-                f"{closest}, which is between {percent(limits[1])} (no match below this) and {percent(limits[0])} (match from here). "
-                "This can be the same person or a similar voice, so the examiner must decide.")
+        return (f"No match. {people} in the question recording, and for none of them the likelihood ratio reached "
+                f"{limits[1]:g}. The closest was {top['speaker']} ({value}).")
+    if answer == "Match":
+        text = (f"Match: {top['speaker']}. {people} in the question recording, and {top['speaker']} is the closest to the specimen "
+                f"voice ({value}). A match needs {limits[0]:g} or more.")
     else:
-        text = (f"Match: {top['speaker']}. {people} in the question recording, and {closest} is the closest to the specimen voice. "
-                f"A match needs {percent(limits[0])} or more.")
-    others = [f"{s['speaker']} ({percent(s['cosine'])}, {of(s).lower()})" for s in ranked
-              if s is not top and of(s) != "No match"]
+        text = (f"Not certain: {top['speaker']}. {people} in the question recording. The closest to the specimen voice was "
+                f"{top['speaker']} ({value}), which is between {limits[1]:g} (no match below this) and {limits[0]:g} (match from here). "
+                "This can be the same person or a similar voice, so the examiner must decide.")
+    others = [f"{s['speaker']} (likelihood ratio {likelihood.text(s['ratio'])}, {of(s).lower()})" for s in ranked
+              if s is not top and of(s) != "No match" and s["ratio"] > 1]
     if others:
-        text += (f" Also close: {', '.join(others)}. Listen to check whether this is the same person found twice, "
+        text += (f" Also possible: {', '.join(others)}. Listen to check whether this is the same person found twice, "
                  "or a similar voice.")
     return text
 
 
 def score_tables(doc, scores, current, limits, combined):
-    """Which speaker matches, cosine similarity per speaker, then LPC and cosine similarity together."""
+    """Which speaker matches, the comparison of the voices per speaker, then LPC and cosine similarity together."""
     mark = next((i for i, s in enumerate(scores) if s["speaker"] == current), None) if len(scores) > 1 else None
     _heading(doc, "IS THE SPECIMEN SPEAKER IN THE QUESTION RECORDING?", page_break=True)
     p = doc.add_paragraph()
@@ -210,13 +192,15 @@ def score_tables(doc, scores, current, limits, combined):
     _run(p, first + ".", True)
     _run(p, rest)
     _note(doc, "This is what the software measured, not proof of identity. An examiner must confirm it.")
-    _heading(doc, "COSINE SIMILARITY (ECAPA-TDNN)")
-    _simple_table(doc, ("Question speaker", "Speech used", "Cosine similarity", "Result"),
-                  [(s["speaker"], f"{s['seconds']:.1f} s", percent(s["cosine"]), result(s["cosine"], limits, s["seconds"]))
-                   for s in scores], (4.8, 3.8, 4.4, 4.4), mark=mark)
-    _note(doc, f"Match: {percent(limits[0])} or more. Not certain: from {percent(limits[1])} up to {percent(limits[0])}, "
-               f"the examiner must decide. No match: below {percent(limits[1])}, "
-               f"or below {percent(no_match_below(limits, 0))} with under {SHORT:.0f} s of speech.")
+    _heading(doc, "COMPARISON OF THE VOICES")
+    _simple_table(doc, ("Question speaker", "Speech used", "Cosine similarity (ECAPA-TDNN)", "Likelihood ratio", "Meaning", "Result"),
+                  [(s["speaker"], f"{s['seconds']:.1f} s", percent(s["cosine"]), likelihood.text(s["ratio"]),
+                    likelihood.support(s["ratio"]), likelihood.result(s["ratio"], limits))
+                   for s in scores], (3.2, 2.2, 3.0, 2.6, 3.8, 2.6), mark=mark)
+    _note(doc, f"Likelihood ratio: how many times more often such a voice comparison was found for the same person than for two "
+               f"different people of the same sex, in tests with about 300 people. Match: {limits[0]:g} or more. No match: below "
+               f"{limits[1]:g}. Between them the examiner must decide. "
+               "It is not the chance that it is the same person: that also depends on the other evidence in the case.")
     _heading(doc, "LPC AND COSINE SIMILARITY TOGETHER")
     header = ["Question speaker", "Clue words", "LPC formants matched", "LPC match", "Cosine similarity"]
     rows = []
@@ -233,8 +217,8 @@ def score_tables(doc, scores, current, limits, combined):
     _simple_table(doc, header, rows, (3.6, 2.2, 3.6, 2.4, 3.0, 2.6) if combined else (4.2, 2.6, 4.2, 3.0, 3.4), mark=mark)
     _note(doc, "LPC match is the share of formants that agree, out of those that could be measured steadily in both recordings. "
                "The cosine similarity compares the whole voice; 100% would be the very same recording. Neither percentage is "
-               "the chance that it is the same person, or proof of identity, "
-               "and the limits are starting values that have not been calibrated on case recordings."
+               "the chance that it is the same person, or proof of identity. "
+               "The result above does not use them: it uses the likelihood ratio."
                + (" The average is a plain average of the two, given for reference only." if combined else "")
                + (" The speaker in bold is the one this report is about." if mark is not None else ""))
 
@@ -282,6 +266,35 @@ def duration_sheet(path, case, found, hashes):
                     _cell(cells[col + k], text, size=10)
     _check_note(doc, words)
     priority_table(doc, found)
+    hash_table(doc, hashes)
+    doc.save(path)
+
+
+RULE = {"High": "3 or more syllables", "Medium": "2 syllables", "Low": "1 syllable"}
+SHOWN = 4                   # so many times of a word are written in the table; the CSV file has all of them
+
+
+def word_tally(path, case, words, counts, seconds, hashes):
+    """Which words are in both recordings, how often each was said in each, High priority first."""
+    doc = _document()
+    _header(doc, "WORD TALLY")
+    _fields(doc, [[("ML CASE NO:", case["ml_case"]), ("C.R. No.:", case["cr_no"])],
+                  [("Speaker:", case["speaker"]), ("Police Stn.:", case["police_station"])],
+                  [("Question:", case["question_file"]), ("Control:", case["specimen_file"])]], gap=8)
+    _heading(doc, "WORDS SAID IN BOTH RECORDINGS")
+    total = lambda k: sum(c[k] for c in counts.values())
+    rows = [(level, RULE[level], c["words"], c["sure"], c["question"], c["specimen"]) for level, c in counts.items()]
+    _simple_table(doc, ("Priority", "Word size", "Different words", "Heard clearly in both", "Times said in question", "Times said in control"),
+                  rows + [("Total", "", total("words"), total("sure"), total("question"), total("specimen"))], (2.2, 3.8, 2.7, 3.1, 2.8, 2.8))
+    _note(doc, f"Speech compared: {seconds[0]:.0f} s in the question recording, {seconds[1]:.0f} s in the control recording. More speech "
+               "gives more words in common. Words in common do not show that the speaker is the same person.")
+    _heading(doc, "EACH WORD")
+    when = lambda said: ", ".join(clock(x["start"])[:-4] for x in said[:SHOWN]) + (f" and {len(said) - SHOWN} more" if len(said) > SHOWN else "")
+    _simple_table(doc, ("S.N.", "Word", "Priority", "Question: times", "Control: times", "When in question", "When in control"),
+                  [(i, _label(w), w["priority"], len(w["said"]["question"]), len(w["said"]["specimen"]),
+                    when(w["said"]["question"]), when(w["said"]["specimen"])) for i, w in enumerate(words, 1)] or [("-",) * 7],
+                  (1.1, 3.2, 1.9, 1.9, 1.9, 3.7, 3.7), size=9)
+    _check_note(doc, words)
     hash_table(doc, hashes)
     doc.save(path)
 
