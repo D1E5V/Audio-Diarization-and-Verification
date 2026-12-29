@@ -80,8 +80,11 @@ def judge(case, folder, printed):
         problems.append(f"closest is {top}, expected {closest}")
     used = [w for w in found[top]["words"] if w["use"]]
     high = sum(w["priority"] == "High" for w in used)
-    if case == "18" and (len(used) != 12 or high != 12):
-        problems.append(f"{high} High clue words, expected 12")
+    marked = sum(bool(w["check"]) for w in used)
+    if marked > 3:
+        problems.append(f"{marked} clue words are marked *, expected 3 at most")
+    if case == "18" and (len(used) != 12 or high < 7):        # the other High words of this case are not heard clearly enough
+        problems.append(f"{len(used)} clue words, {high} of them High, expected 12 and at least 7")
     return problems, f"{len(found)} speaker{'s' * (len(found) > 1)}, {answer} {shown} ({top}), {len(used)} clue words, {high} High"
 
 

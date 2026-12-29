@@ -15,7 +15,7 @@ SETTINGS = {
     "min_presence": 0.75,         # share of nucleus frames in which the formant must be found
     "max_spread": 0.10,           # median absolute deviation / frequency
     "max_bandwidth_hz": 500,
-    "match_tolerance": 0.12,      # largest question/control difference, as a share of the mean
+    "match_tolerance": [0.12, 0.08, 0.08, 0.08],     # F1 to F4: largest question/control difference, as a share of the mean
 }
 REFERENCE = np.array([500.0, 1550.0, 2550.0, 3650.0])
 MAX_CAND = 6
@@ -219,7 +219,7 @@ def measure(track, anchor, band_limit_hz):
 def compare(question, control):
     """Tick rule for the formant history sheet: stable in both, and close in frequency."""
     out = []
-    for q, c in zip(question, control):
+    for q, c, most in zip(question, control, SETTINGS["match_tolerance"]):
         reason, tick = "", False
         if not q["stable"]:
             reason = "question: " + q["reason"]
@@ -227,7 +227,7 @@ def compare(question, control):
             reason = "control: " + c["reason"]
         else:
             diff = abs(q["hz"] - c["hz"]) / ((q["hz"] + c["hz"]) / 2)
-            tick = diff <= SETTINGS["match_tolerance"]
+            tick = diff <= most
             reason = "" if tick else f"differs by {diff:.0%}"
         out.append({"formant": q["formant"], "tick": tick, "reason": reason})
     return out

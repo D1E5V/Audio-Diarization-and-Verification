@@ -1,3 +1,21 @@
+# Version 5.7: percentages, fewer * and a tested limit for the √
+
+Copy the files over 5.6 (or 5.4, 5.5). No new Python packages and no new model files compared with 5.6. Speakers, words and the likelihood ratio are the same as in 5.6.
+
+What changed:
+
+- **Percentages.** The result now shows the voice similarity (cosine) and the LPC match in percent next to the likelihood ratio. The likelihood ratio stays a plain number: it is not a percentage. Only the likelihood ratio decides.
+- **Fewer `*`.** At most 3 of the 12 clue words can be marked (`asr.MOST_DOUBTFUL`); clearly heard words fill the other places. `WORD TALLY.docx` lists the doubtful words once, at the end, under WORDS TO CHECK BY LISTENING. No doubtful word is shown as certain. The price: a doubtful long word can lose its place to a clear short one, so a report can have fewer High words (test case 18: 7 instead of 12). `run_tests.py` expects this now.
+- **The limit for the √ is now 12% for F1 and 8% for F2, F3 and F4, not 12% for all.** `formants.SETTINGS["match_tolerance"]` is now a list of four numbers, for F1 to F4, and `analysis_record.json` has the list too. If the app reads this setting, please change it.
+- **Limits can be changed without new code:** `--formant-limit 12` or `--formant-limit 12 12 6 6` (percent), `--match 100`, `--no-match 0.1`. These are our best values until the laboratory gives its own.
+
+Why these limits:
+
+- Limit for the √ (version 5.7): 2,636 pairs of the same word in different sentences (Hindi, Marathi, English), 23 readers, with camera, CCTV and phone sound, other persons always of the same sex. With the limit chosen on half of the readers and tested on the other half, 8% was the best single limit both times: the LPC match was 57% for the same person and 44% for another person, against 72% and 62% with the earlier 12%. F1 keeps 12%, because a low F1 (about 300 Hz) can be measured 8% wrong when only the pitch of the voice differs. With 12% for F1 and 8% for F2 to F4, over all pairs, the LPC match was 61% for the same person and 49% for another person, as far apart as with 8% for all. Who the reader is was found by grouping voices, not given with the recordings. The difference between the same and another person is small with any limit, so the √ and the LPC match support a comparison but cannot decide it.
+- Likelihood ratio: 100 and 0.1 stay. In 464 checks of whole recordings without the suspect, the highest value was 42. With a limit of 50 there would be 63 instead of 60 matches of 75, but almost no safety margin. In tests with 5 to 16 s of speech, 0.1 wrongly excludes the right person in 1.1 to 1.5% of the comparisons, and 0.2 in 1.4 to 2.4%.
+
+Below is the text of 5.6, 5.5 and 5.4, for the app.
+
 # Version 5.6: verification with a likelihood ratio
 
 Copy the files over 5.5 (or 5.4). No new Python packages.

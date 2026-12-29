@@ -81,7 +81,7 @@ def test_score_tables(tmp_path):
     doc = docx_reports._document()
     docx_reports.score_tables(doc, scores, "SPEAKER_00", (100, 0.1), False)
     rows = [[c.text for c in r.cells] for t in doc.tables for r in t.rows]
-    assert ["SPEAKER_00", "9.0 s", "61.0%", "250", "Moderately strong support for the same person", "Match"] in rows
+    assert ["SPEAKER_00", "9.0 s", "61.0%", "75.0%", "250", "Moderately strong support for the same person", "Match"] in rows
     assert ["SPEAKER_00", "3", "6 of 8", "75.0%", "61.0%"] in rows
     assert ["SPEAKER_01", "0", "-", "-", "-"] in rows
 
@@ -337,3 +337,29 @@ def test_nobody_is_compared_with_their_own_voice():
     second = compare.first[1]
     compare.others, compare.first = [o[second:] for o in compare.others], compare.first[1:] - second
     assert with_own_voice == compare.ratio(*sides, 30) == likelihood.MOST
+
+
+def test_few_clue_words_are_doubtful():
+    long_words = ["महत्वपूर्ण", "अधिकारी", "परिवार", "कार्यालय", "सरकारी", "जानकारी"]
+    say = lambda sure: [{"text": w, "confidence": 0.95 if w in sure else 0.5, "start": float(i), "end": i + 0.5}
+                        for i, w in enumerate(long_words + ["घर", "बहुत"])]
+    words = asr.common_words(say({"घर", "बहुत"}), say({"घर", "बहुत"}))
+    assert len(words) == 8 and sum(bool(w["check"]) for w in words if w["use"]) == asr.MOST_DOUBTFUL
+    assert {"ghar", "bahut"} <= {w["word"] for w in words if w["use"]}
+
+
+def test_doubtful_words_are_listed_once_at_the_end_of_the_tally(tmp_path):
+    say = lambda c: [{"text": "घर", "confidence": 0.95, "start": 1.0, "end": 1.4}, {"text": "बहुत", "confidence": c, "start": 2.0, "end": 2.4}]
+    words = asr.common_words(say(0.5), say(0.95))
+    case = dict(ml_case="1", cr_no="2", speaker="A", police_station="B", question_file="q.mp3", specimen_file="s.mp3")
+    docx_reports.word_tally(tmp_path / "t.docx", case, words, asr.tally(words), (30, 60), [])
+    doc = Document(tmp_path / "t.docx")
+    assert any(p.text == "WORDS TO CHECK BY LISTENING (*): 1 OF 2" for p in doc.paragraphs)
+    assert not any("*" in c.text for t in doc.tables for r in t.rows for c in r.cells)
+
+
+def test_formant_limit_can_differ_per_formant(monkeypatch):
+    row = lambda *hz: [{"formant": f"F{i}", "hz": h, "stable": True, "reason": ""} for i, h in enumerate(hz, 1)]
+    monkeypatch.setitem(formants.SETTINGS, "match_tolerance", [0.05, 0.12, 0.12, 0.02])
+    assert [h["tick"] for h in formants.compare(row(500, 1500, 2500, 3500), row(540, 1600, 2700, 3600))] == [False, True, True, False]
+    assert formants.compare(row(500, 1500, 2500, 3500), row(540, 1600, 2700, 3600))[0]["reason"] == "differs by 8%"

@@ -18,7 +18,7 @@ from scipy.ndimage import percentile_filter, uniform_filter1d
 from scipy.signal import butter, sosfilt, welch
 from scipy.spatial.distance import squareform
 
-VERSION = "5.6"
+VERSION = "5.7"
 SR = 16000
 WINDOW, STEP = 10.0, 5.0        # seconds; only the middle of each window is used
 TIGHT = 0.38                    # pieces are first grouped while they are, on average, at least this similar

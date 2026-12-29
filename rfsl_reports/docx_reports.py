@@ -144,14 +144,22 @@ def hash_table(doc, hashes):
 def priority_table(doc, words):
     _heading(doc, "CLUE WORDS BY PRIORITY")
     rule = {"High": "3 or more syllables", "Medium": "2 syllables", "Low": "1 syllable"}
-    listed = lambda level, use: ", ".join(_label(w) for w in words if w["priority"] == level and w["use"] == use) or "-"
+    used = lambda level: ", ".join(_label(w) for w in words if w["priority"] == level and w["use"]) or "-"
+    spare = lambda level: ", ".join(w["word"] for w in words if w["priority"] == level and not w["use"] and not w.get("check")) or "-"
     _simple_table(doc, ("Priority", "Word size", "Words used", "Found but not used"),
-                  [(level, rule[level], listed(level, True), listed(level, False)) for level in rule], (2.4, 4.0, 6.2, 4.8))
+                  [(level, rule[level], used(level), spare(level)) for level in rule], (2.4, 4.0, 6.2, 4.8))
+    left = sum(bool(w.get("check")) and not w["use"] for w in words)
+    if left:
+        _note(doc, f"{left} more words were found that a person must first check by listening. They are at the end of WORD TALLY.docx.")
 
 
 def percent(v):
     """A score as a percentage. A cosine similarity below 0 means nothing in common, so it is shown as 0%."""
     return "-" if v is None else f"{max(v, 0):.1%}"
+
+
+def lpc_share(score):
+    return score["matched"] / score["measured"] if score.get("measured") else None
 
 
 def verdict_text(scores, limits):
@@ -164,7 +172,9 @@ def verdict_text(scores, limits):
     top = next((s for s in ranked if of(s) == "Match"), None) or next((s for s in ranked if of(s) == "Not certain"), ranked[0])
     answer = of(top)
     people = f"{len(scores)} speakers were found" if len(scores) > 1 else "One speaker was found"
-    value = f"likelihood ratio {likelihood.text(top['ratio'])}"
+    value = f"likelihood ratio {likelihood.text(top['ratio'])}, voice similarity {percent(top['cosine'])}"
+    if lpc_share(top) is not None:
+        value += f", LPC match {percent(lpc_share(top))}"
     if answer == "No match":
         return (f"No match. {people} in the question recording, and for none of them the likelihood ratio reached "
                 f"{limits[1]:g}. The closest was {top['speaker']} ({value}).")
@@ -193,10 +203,10 @@ def score_tables(doc, scores, current, limits, combined):
     _run(p, rest)
     _note(doc, "This is what the software measured, not proof of identity. An examiner must confirm it.")
     _heading(doc, "COMPARISON OF THE VOICES")
-    _simple_table(doc, ("Question speaker", "Speech used", "Cosine similarity (ECAPA-TDNN)", "Likelihood ratio", "Meaning", "Result"),
-                  [(s["speaker"], f"{s['seconds']:.1f} s", percent(s["cosine"]), likelihood.text(s["ratio"]),
+    _simple_table(doc, ("Question speaker", "Speech used", "Voice similarity (cosine)", "LPC match", "Likelihood ratio", "Meaning", "Result"),
+                  [(s["speaker"], f"{s['seconds']:.1f} s", percent(s["cosine"]), percent(lpc_share(s)), likelihood.text(s["ratio"]),
                     likelihood.support(s["ratio"]), likelihood.result(s["ratio"], limits))
-                   for s in scores], (3.2, 2.2, 3.0, 2.6, 3.8, 2.6), mark=mark)
+                   for s in scores], (3.0, 1.9, 2.5, 2.0, 2.4, 3.4, 2.2), mark=mark)
     _note(doc, f"Likelihood ratio: how many times more often such a voice comparison was found for the same person than for two "
                f"different people of the same sex, in tests with about 300 people. Match: {limits[0]:g} or more. No match: below "
                f"{limits[1]:g}. Between them the examiner must decide. "
@@ -205,7 +215,7 @@ def score_tables(doc, scores, current, limits, combined):
     header = ["Question speaker", "Clue words", "LPC formants matched", "LPC match", "Cosine similarity"]
     rows = []
     for s in scores:
-        share = s["matched"] / s["measured"] if s["measured"] else None
+        share = lpc_share(s)
         row = [s["speaker"], str(s["words"]), f"{s['matched']} of {s['measured']}" if s["measured"] else "-",
                percent(share), percent(s["cosine"])]
         if combined:
@@ -288,13 +298,20 @@ def word_tally(path, case, words, counts, seconds, hashes):
                   rows + [("Total", "", total("words"), total("sure"), total("question"), total("specimen"))], (2.2, 3.8, 2.7, 3.1, 2.8, 2.8))
     _note(doc, f"Speech compared: {seconds[0]:.0f} s in the question recording, {seconds[1]:.0f} s in the control recording. More speech "
                "gives more words in common. Words in common do not show that the speaker is the same person.")
-    _heading(doc, "EACH WORD")
+    clear, doubtful = ([w for w in words if bool(w.get("check")) == unsure] for unsure in (False, True))
+    _heading(doc, "WORDS HEARD CLEARLY" if doubtful else "EACH WORD")
     when = lambda said: ", ".join(clock(x["start"])[:-4] for x in said[:SHOWN]) + (f" and {len(said) - SHOWN} more" if len(said) > SHOWN else "")
-    _simple_table(doc, ("S.N.", "Word", "Priority", "Question: times", "Control: times", "When in question", "When in control"),
-                  [(i, _label(w), w["priority"], len(w["said"]["question"]), len(w["said"]["specimen"]),
-                    when(w["said"]["question"]), when(w["said"]["specimen"])) for i, w in enumerate(words, 1)] or [("-",) * 7],
-                  (1.1, 3.2, 1.9, 1.9, 1.9, 3.7, 3.7), size=9)
-    _check_note(doc, words)
+    each = lambda some, first: _simple_table(
+        doc, ("S.N.", "Word", "Priority", "Question: times", "Control: times", "When in question", "When in control"),
+        [(i, w["word"], w["priority"], len(w["said"]["question"]), len(w["said"]["specimen"]),
+          when(w["said"]["question"]), when(w["said"]["specimen"])) for i, w in enumerate(some, first)] or [("-",) * 7],
+        (1.1, 3.2, 1.9, 1.9, 1.9, 3.7, 3.7), size=9)
+    each(clear, 1)
+    if doubtful:
+        _heading(doc, f"WORDS TO CHECK BY LISTENING (*): {len(doubtful)} OF {len(words)}")
+        _note(doc, "The software is not certain of these words. A person must listen and confirm that it is the same word in both "
+                   "recordings before it is used. The reason for each word is in clue_words.csv.")
+        each(doubtful, len(clear) + 1)
     hash_table(doc, hashes)
     doc.save(path)
 

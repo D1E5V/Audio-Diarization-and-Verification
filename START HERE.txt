@@ -1,16 +1,16 @@
-VERIFICATION: IS THE SUSPECT ONE OF THE SPEAKERS? (version 5.6)
+RESULTS IN PERCENT, FEWER * AND A BETTER LIMIT FOR THE √ (version 5.7)
 
 Paste the commands in the VS Code terminal, one at a time.
 The terminal must be in the nanded-report-generator folder. If it is in Diarization-Verification, first paste:
 
     cd nanded-report-generator
 
-STEP 1. Add the new files (goes over 5.5 or 5.4, no new packages to install)
-Put nanded-update-v5.6.zip in the nanded-report-generator folder, then:
+STEP 1. Add the new files (goes over 5.6, 5.5 or 5.4, no new packages to install)
+Put nanded-update-v5.7.zip in the nanded-report-generator folder, then:
 
-    Expand-Archive -Force ".\nanded-update-v5.6.zip" ".."
+    Expand-Archive -Force ".\nanded-update-v5.7.zip" ".."
 
-STEP 2. Check that the new version is in place. It must print 5.6
+STEP 2. Check that the new version is in place. It must print 5.7
 
     .\.venv\Scripts\python.exe -c "from rfsl_reports import diarize; print(diarize.VERSION)"
 
@@ -30,6 +30,18 @@ HOW TO READ THE ANSWER
 
     A likelihood ratio of 100 means: in our tests, a comparison like this was found 100 times more often for the same person
     than for two different people. It does not mean "99% sure": that also depends on the other evidence in the case.
-    The cosine similarity is still in the report, but the answer does not use it any more.
+    The voice similarity (cosine) and the LPC match are shown as percentages next to it. The answer uses only the likelihood
+    ratio, because the percentages change with the kind of sound.
 
-Words, word tally and speakers are the same as in 5.5.
+THE *
+
+    A * means: listen to this word first. At most 3 clue words have one. The other doubtful words are together at the end of
+    WORD TALLY.docx, under WORDS TO CHECK BY LISTENING.
+
+IF THE LAB GIVES OTHER LIMITS, add them to the command (no new version is needed)
+
+    --formant-limit 10               largest difference for a √, in percent, the same for all formants
+    --formant-limit 12 8 8 8         the same, but one number each for F1, F2, F3 and F4 (these are used now)
+    --match 100 --no-match 0.1       limits of the likelihood ratio
+
+Words and speakers are found exactly as in 5.6.

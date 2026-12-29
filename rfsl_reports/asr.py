@@ -19,6 +19,7 @@ OTHER_SCRIPT = 0.03        # how much the model may prefer another script before
 ENGLISH_FIT = -2.5         # average letter score below which the English model's words are not used
 SPLIT_FROM = 6.0           # seconds; a piece at least this long can be read again in two halves
 TOO_DOUBTFUL = 0.4         # if more than this share of its words is doubtful
+MOST_DOUBTFUL = 3          # of the clue words, so many may be marked for listening; clearly heard words fill the other places
 UNSURE = 0.90              # words recognised with less confidence than this are marked for listening
 
 
@@ -635,11 +636,12 @@ def common_words(question, specimen, limit=12, min_duration=0.12, recogniser=Non
         p["script"], p["word"] = p["word"], romanise(p["word"])
         p["check"] = p.get("check") or "; ".join(
             f"{side}: {why}" for side in ("question", "specimen") if (why := doubt(p[side])))
-    pairs, seen = by_priority(pairs), set()
+    pairs, seen, doubtful = by_priority(pairs), set(), 0
     for p in pairs:                                              # two words can still look the same in English letters
-        p["use"] = len(seen) < limit and p["word"] not in seen
+        p["use"] = len(seen) < limit and p["word"] not in seen and (not p["check"] or doubtful < MOST_DOUBTFUL)
         if p["use"]:
             seen.add(p["word"])
+            doubtful += bool(p["check"])
     return pairs
 
 

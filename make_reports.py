@@ -206,6 +206,8 @@ def main():
     ap.add_argument("--match", type=float, default=likelihood.MATCH, help="likelihood ratio from which it is a match")
     ap.add_argument("--no-match", type=float, default=likelihood.NO_MATCH,
                     help="likelihood ratio below which it is no match; in between the result is Not certain")
+    ap.add_argument("--formant-limit", type=float, nargs="+", metavar="PERCENT",
+                    help="largest difference for a tick, in percent: one number for all formants, or four for F1 F2 F3 F4")
     ap.add_argument("--average", action="store_true", help="also show a plain average of LPC match and cosine similarity")
     ap.add_argument("--asr-model", default=str(HERE / "models" / "asr-1b"), help="speech recognition model folder")
     ap.add_argument("--word-counts", default=str(HERE / "models" / "language"), help="folder with the Hindi and Marathi word counts")
@@ -224,6 +226,10 @@ def main():
     if a.no_match > a.match:
         ap.error("--no-match cannot be higher than --match")
     limits = (a.match, a.no_match)
+    if a.formant_limit:
+        if len(a.formant_limit) not in (1, 4) or not all(0 < x < 100 for x in a.formant_limit):
+            ap.error("--formant-limit needs one number, or four for F1 F2 F3 F4, in percent")
+        formants.SETTINGS["match_tolerance"] = [x / 100 for x in a.formant_limit * (4 // len(a.formant_limit))]
 
     for needed in (a.voice_model, a.speaker_model, a.speech_model, a.other_voices, *a.more_voice_models):
         if not Path(needed).exists():
@@ -406,7 +412,7 @@ def main():
     (out / "analysis_record.json").write_text(json.dumps(log, indent=1, ensure_ascii=False), encoding="utf-8")
     for s in scores:
         print(f"  {s['speaker']}: likelihood ratio {likelihood.text(s['ratio'])} ({likelihood.result(s['ratio'], limits)}), "
-              f"cosine similarity {docx_reports.percent(s['cosine'])}")
+              f"voice similarity {docx_reports.percent(s['cosine'])}, LPC match {docx_reports.percent(docx_reports.lpc_share(s))}")
     print("\n" + log["verdict"] + "\nThis is a measurement, not proof of identity.\n")
     if not made:
         sys.exit(1)
