@@ -36,12 +36,16 @@ def probe(path):
 
 
 def load(path):
-    """Decode any FFmpeg-readable file to mono float at its native rate."""
+    """Decode any audio or video file FFmpeg can read to mono, at its own rate or at 22,050 Hz if that is higher.
+
+    Nothing in the reports needs more than 22,050 Hz, and an hour at 48,000 Hz would need gigabytes of memory.
+    """
     sr = probe(path)["sample_rate"]
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(path), "-map", "a:0", "-ac", "1", "-f", "f32le", "-"],
         capture_output=True, check=True).stdout
-    return np.frombuffer(raw, dtype="<f4").astype(np.float64), sr
+    y = np.frombuffer(raw, dtype="<f4")
+    return (resample(y, sr, SR_WORDS), SR_WORDS) if sr > SR_WORDS else (y, sr)
 
 
 def resample(y, sr, target):
@@ -66,6 +70,7 @@ def band_limit(y, sr):
     if len(y) < n:
         return sr / 2
     frames = np.lib.stride_tricks.sliding_window_view(y, n)[::n // 2]
+    frames = frames[::max(1, len(frames) // 12000)]            # a sample is enough for a long recording
     power = (np.abs(np.fft.rfft(frames * np.hanning(n), axis=1)) ** 2)
     level = power.sum(1)
     power = power[level >= np.quantile(level, 0.5)].mean(0)

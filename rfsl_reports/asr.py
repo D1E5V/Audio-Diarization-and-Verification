@@ -1,6 +1,7 @@
 """Word recognition and timing for Hindi, Marathi and English (wav2vec2-style CTC model)."""
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -110,19 +111,34 @@ class Recogniser:
     def text(self, y, sr):
         return " ".join(w["text"] for w in self._raw_words(resample(y, sr, 16000), 0.0))
 
-    def words(self, y22, lexicon=None, english=None):
+    def words(self, y22, lexicon=None, english=None, speech=None, progress=None):
         """Transcribe a 22,050 Hz track. Returns words with start/end in seconds.
 
         `english` is a second recogniser for the parts spoken in English; `lexicon` corrects misheard spellings.
+        `speech` is a list of (start, end) in seconds: only these parts are read, which saves the hours that a long
+        recording with little talk would take, and keeps words from being "heard" in noise.
+        `progress` is called with the share that is done.
         """
         y16 = resample(y22, SR_WORDS, 16000)
-        words, keep = [], []
-        for a, b in _chunks(y16, 16000):
-            part = self._raw_words(y16[a:b], a / 16000, keep)
-            if english is not None and mostly_english(part):
-                part = self._english(english, y16[a:b], keep[-1]) or part
-            words += part
-        heard = Heard(_place_boundaries(words, y22))
+        words, keep, heard = [], [], Heard()
+        stretches = [(0, len(y16))] if speech is None else [(int(a * 16000), int(b * 16000)) for a, b in with_room(speech, len(y16) / 16000)]
+        total, done = max(sum(b - a for a, b in stretches), 1), 0
+        for first, last in stretches:
+            words = []
+            for a, b in _chunks(y16[first:last], 16000):
+                a, b = a + first, b + first
+                part = self._raw_words(y16[a:b], a / 16000, keep)
+                if english is not None and mostly_english(part):
+                    part = self._english(english, y16[a:b], keep[-1]) or part
+                words += part
+                done += b - a
+                if progress:
+                    progress(done / total)
+            # Word edges are found from the loudness of this stretch only, because the noise changes in a long recording.
+            at = first / 16000
+            near = [{**w, "first": w["first"] - at, "last": w["last"] - at} for w in words]
+            for w in _place_boundaries(near, y22[int(at * SR_WORDS):int(last / 16000 * SR_WORDS)]):
+                heard.append({**w, **{k: round(w[k] + at, 3) if k in ("start", "end") else w[k] + at for k in ("first", "last", "start", "end")}})
         if keep:
             heard.scores = np.concatenate([k[0] for k in keep])
             heard.times = np.concatenate([k[1] for k in keep])
@@ -263,6 +279,18 @@ def mostly_english(words):
     return latin > 0.7 * max(sum(len(w["text"]) for w in words), 1)
 
 
+def with_room(speech, end, room=0.3, pause=1.5):
+    """The speech stretches with a little room; those with a short pause between them stay together."""
+    out = []
+    for a, b in sorted(speech):
+        a, b = max(0.0, a - room), min(end, b + room)
+        if out and a - out[-1][1] <= pause:
+            out[-1][1] = max(b, out[-1][1])
+        else:
+            out.append([a, b])
+    return out
+
+
 def _chunks(y, sr, low=12, high=20):
     """Cut long audio at its quietest points so that no word is split."""
     out, a = [], 0
@@ -321,6 +349,7 @@ def _place_boundaries(words, y):
     return out
 
 
+@lru_cache(maxsize=None)
 def normalise(word):
     """Spelling variants that sound the same are treated as the same word."""
     w = unicodedata.normalize("NFD", word.lower())
@@ -333,6 +362,7 @@ LISTED = 1.5               # advantage of a spelling from the word list when two
 PRIORITIES = ("High", "Medium", "Low")
 
 
+@lru_cache(maxsize=None)
 def syllables(word):
     """Spoken syllables: महत्वपूर्ण = 4, बहुत = ब-हुत = 2, कर = 1; English is counted by its vowel sounds.
 
@@ -381,6 +411,7 @@ def drop_cost(c):
     return 0.4 if c in "ांं्यहh" else 0.5 if c in MATRAS or c in "aeiouy" else 1.0
 
 
+@lru_cache(maxsize=None)
 def swap_cost(x, y):
     if x == y:
         return 0.0
@@ -407,6 +438,7 @@ def spelling_distance(a, b):
     return float(d[-1, -1] / max(len(a), len(b), 1) + ending)
 
 
+@lru_cache(maxsize=None)
 def consonants(word):
     return re.sub("[\u0904-\u0914\u093e-\u094d\u0902aeiou]", "", word)
 

@@ -25,6 +25,7 @@ from rfsl_reports.roman import romanise
 
 HERE = Path(__file__).resolve().parent
 DURATION, HISTORY, LPC = "Final clueword duration sheet.docx", "FORMANT HISTORY PATTERN.docx", "LPC RESULTS_.docx"
+LONG = 120                 # seconds; in longer recordings only the parts with speech are written down
 COLUMNS = ["use", "priority", "word", "question_start", "question_end", "specimen_start", "specimen_end",
            "question_confidence", "specimen_confidence", "check", "original_script"]
 
@@ -54,7 +55,7 @@ def write_heard(path, tracks):
                             asr.doubt(x), x["text"]])
 
 
-def write_transcript(path, lines, specimen, name):
+def write_transcript(path, lines, specimen, name, left_out=()):
     """Who said what and when, in English letters. A * follows each word that needs a check."""
     say = lambda words: " ".join(romanise(w["text"]) + ("*" if asr.doubt(w) else "") for w in words)
     with open(path, "w", encoding="utf-8-sig", newline="\r\n") as f:
@@ -62,11 +63,26 @@ def write_transcript(path, lines, specimen, name):
         f.write(f"QUESTION RECORDING: {name['question']}\n")
         for start, end, who, words in sorted(lines, key=lambda x: x[0]):
             f.write(f"[{docx_reports.clock(start)} - {docx_reports.clock(end)}] {who}: {say(words)}\n")
+        if left_out:
+            f.write("\nNOT WRITTEN DOWN. Listen to these places in the question recording:\n")
+            for start, end, why in sorted(left_out):
+                f.write(f"[{docx_reports.clock(start)} - {docx_reports.clock(end)}] {why}\n")
         f.write(f"\nSPECIMEN RECORDING: {name['specimen']}\n{say(specimen)}\n")
 
 
-def by_turn(words, turns):
-    """Split one speaker's words into their turns, with times in the original recording."""
+def by_turn(words, turns, spoken=None):
+    """Split one speaker's words into their turns, with times in the original recording.
+
+    With `spoken` the words already have the times of the original recording.
+    """
+    if spoken is not None:
+        lines = []
+        for w in words:
+            if lines and w["start"] - lines[-1][-1]["end"] < 1.5:
+                lines[-1].append(w)
+            else:
+                lines.append([w])
+        return [(g[0]["start"], g[-1]["end"], g) for g in lines]
     groups = {}
     for w in words:
         at = diarize.in_recording((w["start"] + w["end"]) / 2, turns)
@@ -113,11 +129,26 @@ def read_words(path, limits):
 def separate(path, y, sr, sha256, finder, previous):
     """Who speaks when. A rebuild reuses the first run's result, so checked word times stay valid."""
     if previous and previous.get("separation") and previous["files"]["question"]["sha256"] == sha256:
-        return {s: [tuple(t) for t in turns] for s, turns in previous["separation"].items()}
-    turns = finder.turns(audio.resample(y, sr, 16000))
-    if not turns:
-        sys.exit(f"No speech was found in {path}")
-    return {s: [(round(a, 3), round(b, 3)) for a, b in t] for s, t in turns.items()}
+        return {s: [tuple(t) for t in turns] for s, turns in previous["separation"].items()}, previous.get("left_out", [])
+    found = finder.analyse(audio.resample(y, sr, 16000))
+    if not found["speakers"]:
+        maybe = ", ".join(f"{docx_reports.clock(a)}-{docx_reports.clock(b)}" for a, b in found["unclear"][:20])
+        sys.exit(f"No speech was found in {path}" + (f". Listen to these places: {maybe}" if maybe else ""))
+    times = lambda t: [(round(a, 3), round(b, 3)) for a, b in t]
+    left_out = [(a, b, "two people speak at once") for a, b in times(found["overlap"]) if b - a >= 0.5]
+    left_out += [(a, b, "faint or unclear speech") for a, b in times(found["unclear"]) if b - a >= 0.5]
+    return {s: times(t) for s, t in found["speakers"].items()}, left_out
+
+
+def progress(what):
+    """Prints how far the slow part is, every tenth."""
+    shown = [0]
+
+    def show(share):
+        if share < 1 and int(share * 10) > shown[0]:
+            shown[0] = int(share * 10)
+            print(f"  {what}: {shown[0] * 10}%", flush=True)
+    return show
 
 
 def main():
@@ -135,6 +166,9 @@ def main():
     ap.add_argument("--asr-model", default=str(HERE / "models" / "asr-1b"), help="speech recognition model folder")
     ap.add_argument("--english-model", default=str(HERE / "models" / "english"), help="Whisper turbo folder, for English speech")
     ap.add_argument("--speaker-model", default=str(HERE / "models" / "segmentation.onnx"), help="pyannote segmentation model")
+    ap.add_argument("--speech-model", default=str(HERE / "models" / "speech.onnx"), help="Silero speech detector")
+    ap.add_argument("--more-voice-models", nargs="*", default=[str(HERE / "models" / f"voice{i}.onnx") for i in (2, 3, 4)],
+                    help="voice models that help to separate the speakers")
     ap.add_argument("--voice-model", default=str(HERE / "models" / "ecapa.onnx"), help="ECAPA voice model")
     for name in ("ml-case", "cr-no", "police-station", "speaker"):
         ap.add_argument(f"--{name}", default="")
@@ -145,7 +179,7 @@ def main():
         ap.error("--no-match cannot be higher than --match")
     limits = (a.match, a.no_match)
 
-    for needed in (a.voice_model, a.speaker_model):
+    for needed in (a.voice_model, a.speaker_model, a.speech_model, a.more_voice_models):
         if not Path(needed).exists():
             sys.exit(f"A model file is missing: {needed}")
     if a.words and not Path(a.words).exists():
@@ -172,10 +206,11 @@ def main():
 
     y, sr = tracks["question"]
     ys, srs = tracks["specimen"]
-    model = voice.VoiceModel(a.voice_model)
-    finder = diarize.Diarizer(a.speaker_model, model)
+    model = voice.VoiceModel(a.voice_model, a.more_voice_models)
+    finder = diarize.Diarizer(a.speaker_model, a.speech_model, model.together)
     print("Finding the speakers ...", flush=True)
-    log["separation"] = turns = separate(sources["question"], y, sr, log["files"]["question"]["sha256"], finder, previous)
+    turns, left_out = separate(sources["question"], y, sr, log["files"]["question"]["sha256"], finder, previous)
+    log["separation"], log["left_out"] = turns, left_out
     several = len(turns) > 1
     print(f"  {len(turns)} speaker{'s' if several else ''} found in the question recording: "
           + ", ".join(f"{s} {sum(e - b for b, e in t):.0f} s" for s, t in turns.items()))
@@ -185,13 +220,22 @@ def main():
         sys.exit("This recording has several speakers, so give --words the earlier output folder, not one CSV file.")
     # One speaker: the recording is used as it is, so times are those of the original file.
     units = {s: (diarize.extract(y, sr, t) if several else y, diarize.extract(y, sr, t, gap=0)) for s, t in turns.items()}
-    in_specimen = finder.turns(audio.resample(ys, srs, 16000))
-    log["specimen_speakers"] = len(in_specimen)
-    if len(in_specimen) > 1:
-        print(f"  NOTE: the specimen recording seems to have {len(in_specimen)} speakers. It must have only the known speaker, so listen to it.")
+    if not previous or previous["files"]["specimen"]["sha256"] != log["files"]["specimen"]["sha256"] or "specimen_speech" not in previous:
+        in_specimen = finder.turns(audio.resample(ys, srs, 16000))
+        if not in_specimen:
+            sys.exit(f"No speech was found in {sources['specimen']}")
+        length = lambda t: sum(e - b for b, e in t)
+        known = max(in_specimen.values(), key=length)           # the specimen has one person: anything else is background
+    else:
+        in_specimen, known = previous["specimen_speakers"], [tuple(t) for t in previous["specimen_speech"]]
+    count = in_specimen if isinstance(in_specimen, int) else len(in_specimen)
+    log["specimen_speakers"], log["specimen_speech"] = count, [(round(b, 3), round(e, 3)) for b, e in known]
+    if count > 1:
+        print(f"  NOTE: the specimen recording seems to have {count} speakers. Only the one who speaks most is used. "
+              "It must have only the known speaker, so listen to it.")
 
     embed = lambda x, rate: model.embed(audio.resample(x, rate, 16000)) if len(x) >= voice.MIN_SECONDS * rate else None
-    specimen_voice = embed(diarize.extract(ys, srs, sorted(t for v in in_specimen.values() for t in v), gap=0), srs)
+    specimen_voice = embed(diarize.extract(ys, srs, known, gap=0), srs)
     band_q, band_s = audio.band_limit(y, sr), audio.band_limit(ys, srs)
     log["files"]["question"]["usable_band_hz"], log["files"]["specimen"]["usable_band_hz"] = round(band_q), round(band_s)
     s22 = audio.resample(ys, srs, audio.SR_WORDS)
@@ -227,9 +271,11 @@ def main():
                 recogniser, words_known = asr.Recogniser(a.asr_model), lexicon.Lexicon()
                 english = asr.english_recogniser(a.english_model)
                 print("Writing down the words. This is the slow part ...", flush=True)
-                heard_specimen = log["specimen_transcript"] = recogniser.words(s22, words_known, english)
-            heard = recogniser.words(q22, words_known, english) if len(q22) >= audio.SR_WORDS * 0.5 else []
-            lines += [(s, e, unit, g) for s, e, g in by_turn(heard, turns[unit] if several else [(0, len(y) / sr)])]
+                heard_specimen = log["specimen_transcript"] = recogniser.words(
+                    s22, words_known, english, known if len(ys) > LONG * srs else None, progress("specimen recording"))
+            only = turns[unit] if not several and len(y) > LONG * sr else None
+            heard = recogniser.words(q22, words_known, english, only, progress(tag)) if len(q22) >= audio.SR_WORDS * 0.5 else []
+            lines += [(s, e, unit, g) for s, e, g in by_turn(heard, turns[unit] if several else [(0, len(y) / sr)], only)]
             found = asr.common_words(heard, heard_specimen, a.max_words, recogniser=recogniser)
             record.update(clue_words="automatic, not yet checked by an examiner", transcript=heard)
             write_words(folder / "clue_words.csv", found)
@@ -259,7 +305,7 @@ def main():
 
     if recogniser is not None:
         log["other_script"] = recogniser.other_script
-        write_transcript(out / "transcript.txt", lines, heard_specimen, {k: v.name for k, v in sources.items()})
+        write_transcript(out / "transcript.txt", lines, heard_specimen, {k: v.name for k, v in sources.items()}, left_out)
     log["verdict"] = docx_reports.verdict_text(scores, limits)
     log["settings"] = {"same_voice": diarize.SAME_VOICE, **formants.SETTINGS, "match_from": a.match, "no_match_below": a.no_match}
     made = 0
@@ -290,7 +336,7 @@ def main():
               + (f"\n  {unsure} marked * are not certain. Listen to them first." if unsure else ""))
     (out / "analysis_record.json").write_text(json.dumps(log, indent=1, ensure_ascii=False), encoding="utf-8")
     for s in scores:
-        print(f"  {s['speaker']}: cosine similarity {docx_reports.percent(s['cosine'])} ({docx_reports.result(s['cosine'], limits)})")
+        print(f"  {s['speaker']}: cosine similarity {docx_reports.percent(s['cosine'])} ({docx_reports.result(s['cosine'], limits, s['seconds'])})")
     print("\n" + log["verdict"] + "\nThis is a measurement, not proof of identity.\n")
     if not made:
         sys.exit(1)

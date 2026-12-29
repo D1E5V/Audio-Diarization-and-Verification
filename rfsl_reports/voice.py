@@ -1,9 +1,14 @@
-"""Cosine similarity between two voices with the project's ECAPA-TDNN model (ONNX copy, no PyTorch needed)."""
+"""Cosine similarity between voices with the project's ECAPA-TDNN model (ONNX copy, no PyTorch needed).
+
+Three more models (WeSpeaker ResNet34, 3D-Speaker ERes2Net and ERes2NetV2) help to tell the speakers of one recording apart.
+"""
 import numpy as np
 
 MATCH = 0.60                # this or more is a match; both limits are starting values, not calibrated on case recordings
 NO_MATCH = 0.45             # below this is no match; between the two the examiner decides
 MIN_SECONDS = 2.0           # with less speech than this the voices are not compared
+PART = 20.0                 # seconds; longer speech is measured in parts, so that memory does not grow with its length
+MOST = 30                   # parts (10 minutes) are enough for a voice print; from longer speech they are taken evenly
 N_FFT, HOP, MELS = 400, 160, 80
 
 
@@ -15,24 +20,52 @@ def _mel_bank():
     return np.maximum(0, np.minimum(slope + 1, 1 - slope))
 
 
+BANK = _mel_bank().T
+WINDOW = 0.54 - 0.46 * np.cos(2 * np.pi * np.arange(N_FFT) / N_FFT)
+
+
 def features(y16):
     """80 log-mel energies per 10 ms, the same as the SpeechBrain front end the model was trained with."""
-    window = 0.54 - 0.46 * np.cos(2 * np.pi * np.arange(N_FFT) / N_FFT)
     frames = np.lib.stride_tricks.sliding_window_view(np.pad(y16, N_FFT // 2), N_FFT)[::HOP]
-    power = np.abs(np.fft.rfft(frames * window, axis=1)) ** 2
-    db = 10 * np.log10(np.maximum(power @ _mel_bank().T, 1e-10))
+    power = np.abs(np.fft.rfft(frames * WINDOW, axis=1)) ** 2
+    db = 10 * np.log10(np.maximum(power @ BANK, 1e-10))
     db = np.maximum(db, db.max() - 80)
     return (db - db.mean(0)).astype(np.float32)
 
 
 class VoiceModel:
-    def __init__(self, path):
+    def __init__(self, path, others=()):
         import onnxruntime as ort
-        self.session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        one_thread = ort.SessionOptions()                       # several pieces are measured at once instead
+        one_thread.intra_op_num_threads = 1
+        self.session = ort.InferenceSession(str(path), one_thread if others else None, providers=["CPUExecutionProvider"])
+        self.others = []
+        if others:
+            import sherpa_onnx
+            self.others = [sherpa_onnx.SpeakerEmbeddingExtractor(sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(p), num_threads=1))
+                           for p in others]
 
-    def embed(self, y16):
+    def _one(self, y16):
         e = self.session.run(None, {"features": features(y16)[None]})[0].ravel()
         return e / np.linalg.norm(e)
+
+    def embed(self, y16):
+        """The ECAPA voice print, used for the match score."""
+        n = max(1, round(len(y16) / 16000 / PART))
+        parts = np.array_split(y16, n)
+        e = sum(self._one(part) * len(part) for part in parts[::-(-n // MOST)])
+        return e / np.linalg.norm(e)
+
+    def together(self, y16):
+        """The voice prints of all models side by side, used to tell the speakers of one recording apart."""
+        prints = [self._one(y16)]
+        for model in self.others:
+            s = model.create_stream()
+            s.accept_waveform(16000, np.asarray(y16, np.float32))
+            s.input_finished()
+            e = np.array(model.compute(s))
+            prints.append(e / np.linalg.norm(e))
+        return np.concatenate(prints) / len(prints) ** 0.5
 
 
 def cosine(a, b):

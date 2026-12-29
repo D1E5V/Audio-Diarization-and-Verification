@@ -151,35 +151,50 @@ def percent(v):
     return "-" if v is None else f"{max(v, 0):.1%}"
 
 
-def result(cosine, limits):
+SHORT, SHORT_LIMIT = 5.0, 0.30      # with under 5 s of speech the same person can score as low as 40%, so "No match" needs less than 30%
+
+
+def no_match_below(limits, seconds=None):
+    return min(limits[1], SHORT_LIMIT) if seconds is not None and seconds < SHORT else limits[1]
+
+
+def result(cosine, limits, seconds=None):
     """Match, Not certain or No match. `limits` is (match from, no match below); the score is rounded as it is shown."""
     if cosine is None:
         return "-"
     score = round(max(cosine, 0), 3)
-    return "Match" if score >= limits[0] else "No match" if score < limits[1] else "Not certain"
+    return "Match" if score >= limits[0] else "No match" if score < no_match_below(limits, seconds) else "Not certain"
 
 
 def verdict_text(scores, limits):
     """Is the specimen speaker one of the people in the question recording? Based on cosine similarity only."""
     ranked = sorted((s for s in scores if s["cosine"] is not None), key=lambda s: -s["cosine"])
+    of = lambda s: result(s["cosine"], limits, s.get("seconds"))
     if not ranked:
         return "Not decided: there was too little speech to compare the voices."
     top = ranked[0]
-    answer = result(top["cosine"], limits)
+    answer = of(top)
+    brief = [s for s in ranked if of(s) == "Not certain" and result(s["cosine"], limits) == "No match"]
+    if answer == "No match" and brief:
+        top, answer = brief[0], "Not certain"
     people = f"{len(scores)} speakers were found" if len(scores) > 1 else "One speaker was found"
     closest = f"{top['speaker']} ({percent(top['cosine'])})"
     if answer == "No match":
         return (f"No match. {people} in the question recording and none reached {percent(limits[1])}. "
                 f"The closest was {closest}.")
-    if answer == "Not certain":
+    if top in brief:
+        text = (f"Not certain: {top['speaker']}. {people} in the question recording. The closest to the specimen voice was {closest}, "
+                f"but this speaker has only {top['seconds']:.1f} s of speech, which is too little to say that it is not the same person. "
+                "The examiner must decide.")
+    elif answer == "Not certain":
         text = (f"Not certain: {top['speaker']}. {people} in the question recording. The closest to the specimen voice was "
                 f"{closest}, which is between {percent(limits[1])} (no match below this) and {percent(limits[0])} (match from here). "
                 "This can be the same person or a similar voice, so the examiner must decide.")
     else:
         text = (f"Match: {top['speaker']}. {people} in the question recording, and {closest} is the closest to the specimen voice. "
                 f"A match needs {percent(limits[0])} or more.")
-    others = [f"{s['speaker']} ({percent(s['cosine'])}, {result(s['cosine'], limits).lower()})" for s in ranked[1:]
-              if result(s["cosine"], limits) != "No match"]
+    others = [f"{s['speaker']} ({percent(s['cosine'])}, {of(s).lower()})" for s in ranked
+              if s is not top and of(s) != "No match"]
     if others:
         text += (f" Also close: {', '.join(others)}. Listen to check whether this is the same person found twice, "
                  "or a similar voice.")
@@ -197,10 +212,11 @@ def score_tables(doc, scores, current, limits, combined):
     _note(doc, "This is what the software measured, not proof of identity. An examiner must confirm it.")
     _heading(doc, "COSINE SIMILARITY (ECAPA-TDNN)")
     _simple_table(doc, ("Question speaker", "Speech used", "Cosine similarity", "Result"),
-                  [(s["speaker"], f"{s['seconds']:.1f} s", percent(s["cosine"]), result(s["cosine"], limits))
+                  [(s["speaker"], f"{s['seconds']:.1f} s", percent(s["cosine"]), result(s["cosine"], limits, s["seconds"]))
                    for s in scores], (4.8, 3.8, 4.4, 4.4), mark=mark)
     _note(doc, f"Match: {percent(limits[0])} or more. Not certain: from {percent(limits[1])} up to {percent(limits[0])}, "
-               f"the examiner must decide. No match: below {percent(limits[1])}.")
+               f"the examiner must decide. No match: below {percent(limits[1])}, "
+               f"or below {percent(no_match_below(limits, 0))} with under {SHORT:.0f} s of speech.")
     _heading(doc, "LPC AND COSINE SIMILARITY TOGETHER")
     header = ["Question speaker", "Clue words", "LPC formants matched", "LPC match", "Cosine similarity"]
     rows = []

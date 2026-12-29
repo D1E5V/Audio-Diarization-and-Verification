@@ -227,3 +227,31 @@ def test_sure_words_come_before_doubtful_ones_of_the_same_priority():
     pair = lambda word, level, check: {"word": word, "priority": level, "check": check, "question": side, "specimen": side}
     words = asr.by_priority([pair("hai", "Low", ""), pair("samasyanchi", "High", "not heard clearly"), pair("lagane", "High", "")])
     assert [w["word"] for w in words] == ["lagane", "samasyanchi", "hai"]
+
+
+def test_similar_groups_are_joined_relative_to_the_noise():
+    rng = np.random.default_rng(0)
+    people = np.linalg.qr(rng.standard_normal((64, 3)))[0].T
+    for noise in (0.05, 0.12):                                   # clear and noisy pieces of three people
+        pieces = np.repeat(people, 20, 0) + noise * rng.standard_normal((60, 64))
+        labels = diarize.group(pieces / np.linalg.norm(pieces, axis=1, keepdims=True), np.full(60, 2.5))
+        assert len(set(labels)) == 3 and all(len(set(labels[i:i + 20])) == 1 for i in (0, 20, 40))
+
+
+def test_even_background_talk_is_not_a_person():
+    voice = np.eye(4)
+    piece = lambda k, clear, speech=(0.8, 0.95): {"parts": [(k * 10.0, k * 10 + 2.5)], "seconds": 2.5, "clear": clear, "voice": voice[k], "speech": speech}
+    labels = diarize.assign([piece(0, 6.0), piece(1, -0.5), piece(2, 5.0, (0.1, 0.4))])
+    assert list(labels) == [0, diarize.BACKGROUND, diarize.BACKGROUND]
+
+
+def test_only_speech_parts_are_read():
+    assert asr.with_room([(10, 12), (13, 14), (100, 103)], 103.1) == [[9.7, 14.3], [99.7, 103.1]]
+
+
+def test_very_short_speech_is_not_called_no_match():
+    assert docx_reports.result(0.40, (0.6, 0.45), 3.0) == "Not certain"
+    assert docx_reports.result(0.25, (0.6, 0.45), 3.0) == "No match"
+    assert docx_reports.result(0.40, (0.6, 0.45), 30.0) == "No match"
+    scores = [{"speaker": "SPEAKER_00", "cosine": 0.42, "seconds": 60.0}, {"speaker": "SPEAKER_01", "cosine": 0.40, "seconds": 3.0}]
+    assert docx_reports.verdict_text(scores, (0.6, 0.45)).startswith("Not certain: SPEAKER_01")
