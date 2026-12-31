@@ -22,7 +22,7 @@ OUT = HERE / "reports" / "tests"
 FIRST = ["02", "04", "18", "12"]
 Q, S = "{}_question.wav", "{}_specimen.wav"
 M4A = "09_\u0915\u0947\u0938 \u0928\u092e\u0942\u0928\u093e (question) #1.m4a"
-NOT_AUDIO, NO_SPEECH, TOO_SHORT = "not a recording", "No speech was found", "less than half a second"
+NOT_AUDIO, NO_SPEECH, TOO_SHORT = "ERROR E02", "ERROR E05", "ERROR E04"
 # case: what it is, question, specimen, speakers, allowed answers, speaker who must be the closest, message to expect
 CASES = {
     "01": ("Hindi, same person", Q, S, 1, ["Match"], None, None),

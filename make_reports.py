@@ -21,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-from rfsl_reports import asr, audio, diarize, docx_reports, figure, formants, language, likelihood, voice
+from rfsl_reports import asr, audio, diarize, docx_reports, errors, figure, formants, language, likelihood, voice
 from rfsl_reports.roman import romanise
 
 HERE = Path(__file__).resolve().parent
@@ -136,16 +136,16 @@ def read_words(path, limits):
                 script = ""
             level = (r.get("priority") or "").strip().capitalize() or asr.priority(script or r["word"])
             if level not in asr.PRIORITIES:
-                sys.exit(f"{path} line {n}: priority must be High, Medium or Low")
+                raise errors.Problem("E10", f"{path} line {n}: priority must be High, Medium or Low")
             pair = {"word": romanise(r["word"].strip()), "script": script, "priority": level, "check": (r.get("check") or "").strip(),
                     "use": (r.get("use") or "yes").strip().lower() not in ("no", "n", "0", "false")}
             for side in ("question", "specimen"):
                 try:
                     a, b = float(r[f"{side}_start"]), float(r[f"{side}_end"])
                 except (TypeError, ValueError, KeyError):
-                    sys.exit(f"{path} line {n}: the {side} start and end must be numbers in seconds")
+                    raise errors.Problem("E10", f"{path} line {n}: the {side} start and end must be numbers in seconds")
                 if not 0 <= a < b <= limits[side] + 0.001:
-                    sys.exit(f"{path} line {n}: {side} times {a}-{b} are not inside the track (0-{limits[side]:.3f} s)")
+                    raise errors.Problem("E10", f"{path} line {n}: {side} times {a}-{b} are not inside the track (0-{limits[side]:.3f} s)")
                 conf = r.get(f"{side}_confidence")
                 pair[side] = {"start": round(a, 3), "end": round(b, 3), "confidence": as_fraction(conf) if conf else None}
             pairs.append(pair)
@@ -159,7 +159,7 @@ def separate(path, y, sr, sha256, finder, previous):
     found = finder.analyse(audio.resample(y, sr, 16000))
     if not found["speakers"]:
         maybe = ", ".join(f"{docx_reports.clock(a)}-{docx_reports.clock(b)}" for a, b in found["unclear"][:20])
-        sys.exit(f"No speech was found in {path}" + (f". Listen to these places: {maybe}" if maybe else ""))
+        raise errors.Problem("E05", f"No speech was found in {path}" + (f". Listen to these places: {maybe}" if maybe else ""))
     times = lambda t: [(round(a, 3), round(b, 3)) for a, b in t]
     left_out = [(a, b, "two people speak at once") for a, b in times(found["overlap"]) if b - a >= 0.5]
     left_out += [(a, b, "faint or unclear speech") for a, b in times(found["unclear"]) if b - a >= 0.5]
@@ -175,6 +175,10 @@ def progress(what):
             shown[0] = int(share * 10)
             print(f"  {what}: {shown[0] * 10}%", flush=True)
     return show
+
+
+def tag_of(unit, several):
+    return unit if several else "the speaker"
 
 
 class Stopwatch:
@@ -196,6 +200,10 @@ class Stopwatch:
 
 
 def main():
+    errors.guard(work, diarize.VERSION)
+
+
+def work():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--question", required=True, help="crime recording (any format FFmpeg can read)")
     ap.add_argument("--specimen", required=True, help="control recording of the known speaker")
@@ -233,9 +241,9 @@ def main():
 
     for needed in (a.voice_model, a.speaker_model, a.speech_model, a.other_voices, *a.more_voice_models):
         if not Path(needed).exists():
-            sys.exit(f"A model file is missing: {needed}")
+            raise errors.Problem("E06", f"A model file is missing: {needed}")
     if a.words and not Path(a.words).exists():
-        sys.exit(f"Not found: {a.words}")
+        raise errors.Problem("E01", f"Not found: {a.words}")
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     previous = None
@@ -246,38 +254,37 @@ def main():
     log = {"created": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "files": {}, "speakers": {}}
     tracks = {}
     for side, path in sources.items():
-        if not path.exists():
-            sys.exit(f"Not found: {path}")
-        try:
-            log["files"][side] = {"name": path.name, **audio.file_hashes(path), **audio.probe(path)}
-            tracks[side] = audio.load(path)
-        except (subprocess.CalledProcessError, ValueError, KeyError):
-            sys.exit(f"The {side} file is not a recording that can be opened: {path}")
+        errors.at(f"Opening the {side} recording")
+        log["files"][side] = {**audio.probe(path), "name": path.name, **audio.file_hashes(path)}
+        tracks[side] = audio.load(path)
         if len(tracks[side][0]) < tracks[side][1] * 0.5:
-            sys.exit(f"The {side} recording has less than half a second of audio.")
+            raise errors.Problem("E04", f"The {side} recording has less than half a second of audio.")
 
     y, sr = tracks["question"]
     ys, srs = tracks["specimen"]
+    errors.at("Loading the models")
     model = voice.VoiceModel(a.voice_model, a.more_voice_models)
     compare = likelihood.Likelihood(a.other_voices)
     finder = diarize.Diarizer(a.speaker_model, a.speech_model, model.together)
     clock = Stopwatch()
     print("Finding the speakers ...", flush=True)
+    errors.at("Finding the speakers in the question recording")
     turns, left_out = separate(sources["question"], y, sr, log["files"]["question"]["sha256"], finder, previous)
     log["separation"], log["left_out"] = turns, left_out
     several = len(turns) > 1
     print(f"  {len(turns)} speaker{'s' if several else ''} found in the question recording: "
           + ", ".join(f"{s} {sum(e - b for b, e in t):.0f} s" for s, t in turns.items()))
     if a.question_speaker and a.question_speaker not in turns:
-        sys.exit(f"{a.question_speaker} was not found. Speakers in this recording: {', '.join(turns)}")
+        raise errors.Problem("E10", f"{a.question_speaker} was not found. Speakers in this recording: {', '.join(turns)}")
     if several and a.words and not Path(a.words).is_dir():
-        sys.exit("This recording has several speakers, so give --words the earlier output folder, not one CSV file.")
+        raise errors.Problem("E10", "This recording has several speakers, so give --words the earlier output folder, not one CSV file.")
+    errors.at("Finding the speech in the specimen recording")
     # One speaker: the recording is used as it is, so times are those of the original file.
     units = {s: (diarize.extract(y, sr, t) if several else y, diarize.extract(y, sr, t, gap=0)) for s, t in turns.items()}
     if not previous or previous["files"]["specimen"]["sha256"] != log["files"]["specimen"]["sha256"] or "specimen_speech" not in previous:
         in_specimen = finder.turns(audio.resample(ys, srs, 16000))
         if not in_specimen:
-            sys.exit(f"No speech was found in {sources['specimen']}")
+            raise errors.Problem("E05", f"No speech was found in {sources['specimen']}")
         length = lambda t: sum(e - b for b, e in t)
         known = max(in_specimen.values(), key=length)           # the specimen has one person: anything else is background
     else:
@@ -289,9 +296,11 @@ def main():
               "It must have only the known speaker, so listen to it.")
 
     clock.lap("Finding the speakers")
+    errors.at("Preparing the voices")
     embed = lambda x, rate: model.prints(audio.resample(x, rate, 16000)) if len(x) >= voice.MIN_SECONDS * rate else None
     specimen_voice = embed(diarize.extract(ys, srs, known, gap=0), srs)
-    band_q, band_s = audio.band_limit(y, sr), audio.band_limit(ys, srs)
+    band_q, band_s = (min(audio.band_limit(x, rate), log["files"][side]["sample_rate"] / 2)     # nothing above the original's own limit
+                      for x, rate, side in ((y, sr, "question"), (ys, srs, "specimen")))
     log["files"]["question"]["usable_band_hz"], log["files"]["specimen"]["usable_band_hz"] = round(band_q), round(band_s)
     s22 = audio.resample(ys, srs, audio.SR_WORDS)
     s11 = audio.resample(s22, audio.SR_WORDS, audio.SR_LPC)
@@ -302,20 +311,22 @@ def main():
     scores, ready = [], []
     for unit, (joined, speech) in units.items():
         folder = out / unit if several else out
-        work = folder / "working"
-        work.mkdir(parents=True, exist_ok=True)
+        working = folder / "working"
+        working.mkdir(parents=True, exist_ok=True)
+        errors.at(f"Saving the audio of {tag_of(unit, several)}")
         q22 = audio.resample(joined, sr, audio.SR_WORDS)
         tag = unit if several else safe(a.speaker) or "Speaker"
         track = f"{a.question_exhibit}_seg_{safe(sources['question'].stem)}_ques_{tag}.wav"
-        audio.save_pcm16(work / track, q22, audio.SR_WORDS)
-        audio.save_pcm16(work / specimen_track, s22, audio.SR_WORDS)
+        audio.save_pcm16(working / track, q22, audio.SR_WORDS)
+        audio.save_pcm16(working / specimen_track, s22, audio.SR_WORDS)
 
+        errors.at("Reading the checked word list" if a.words else f"Writing down the words of {tag_of(unit, several)}")
         checked = Path(a.words) if a.words else None
         if checked and checked.is_dir():
             checked = checked / unit / "clue_words.csv" if several else checked / "clue_words.csv"
             if not checked.exists():
-                sys.exit(f"Not found: {checked}")
-        record = {"track": {"name": track, **audio.file_hashes(work / track)}, "specimen_track": specimen_track}
+                raise errors.Problem("E01", f"Not found: {checked}")
+        record = {"track": {"name": track, **audio.file_hashes(working / track)}, "specimen_track": specimen_track}
         if checked:
             found = read_words(checked, {"question": len(q22) / audio.SR_WORDS, "specimen": len(s22) / audio.SR_WORDS})
             count_again(found, checked.with_name("heard_words.csv"))
@@ -323,7 +334,7 @@ def main():
         else:
             if recogniser is None:
                 if not Path(a.asr_model, "tokens.txt").exists():
-                    sys.exit(f"The speech recognition model is missing: {a.asr_model} (see README)")
+                    raise errors.Problem("E06", f"The speech recognition model is missing: {a.asr_model} (see README)")
                 recogniser, words_known = asr.Recogniser(a.asr_model), language.load(a.word_counts)
                 english = asr.english_recogniser(a.english_model)
                 print("Writing down the words. This is the slow part ...", flush=True)
@@ -347,6 +358,7 @@ def main():
                     x["start"], x["end"] = (round(diarize.in_recording(x[k], turns[unit]), 3) for k in ("start", "end"))
         write_tally(folder / "word_tally.csv", found)
         record["tally"] = asr.tally(found)
+        errors.at(f"Measuring the words and comparing the voice of {tag_of(unit, several)}")
         used = [p for p in found if p["use"]]
         q11 = audio.resample(q22, audio.SR_WORDS, audio.SR_LPC)
         wanted = not a.question_speaker or unit == a.question_speaker
@@ -355,7 +367,7 @@ def main():
                    for x, side in ((q11, "question"), (s11, "specimen"))]
             p["lpc"] = formants.compare_word(*cut, band_q, band_s)
             if wanted:
-                p["figure"] = str(work / f"word_{i:02d}.png")
+                p["figure"] = str(working / f"word_{i:02d}.png")
                 figure.draw(p["figure"], *cut, p["lpc"], band_q, band_s)
         unit_voice = embed(speech, sr)
         pairs = [(h, q, c) for p in used for h, q, c in zip(p["lpc"]["history"], p["lpc"]["question"], p["lpc"]["control"])]
@@ -370,11 +382,16 @@ def main():
         if wanted:
             ready.append((unit, folder, found, used, record))
 
+    errors.at("Saving the reports")
     if recogniser is not None:
         log["other_script"] = recogniser.other_script
         write_transcript(out / "transcript.txt", lines, heard_specimen, {k: v.name for k, v in sources.items()}, left_out)
     log["verdict"] = docx_reports.verdict_text(scores, limits)
     log["settings"] = {"same_voice": diarize.SAME_VOICE, **formants.SETTINGS, "match_from": a.match, "no_match_below": a.no_match}
+    audio.write_hashes(out / "hashes.txt", [
+        ("RECORDINGS AS RECEIVED", [("Question recording", sources["question"]), ("Specimen recording", sources["specimen"])]),
+        ("JOINED AUDIO OF EACH SPEAKER", [(unit, (out / unit if several else out) / "working" / r["track"]["name"])
+                                          for unit, r in log["speakers"].items()])])
     made = 0
     score_seconds = {s["speaker"]: s["seconds"] for s in scores}
     for unit, folder, found, used, record in ready:

@@ -1,3 +1,114 @@
+# Version 5.8: sampling rate, hash values and clear errors
+
+Copy the files over 5.7 (or 5.4 to 5.6). No new Python packages and no new model files compared with 5.7.
+
+## 1. The error on the laboratory's computer
+
+> Stopped during decode. Decoded audio exceeds the integer PCM range. Export stopped.
+
+This message is not from our code, and we have not seen the app's code or the file, so this is **our best explanation, not confirmed**: the sound was more than 1.0 (100%) after decoding, and the app stops instead of turning it down. The sampling rate alone does not cause this. Two normal things do:
+
+- **Stereo mixed to mono in float.** FFmpeg's `-ac 1` can make it up to 1.41 times louder when input and output are both float (an MP3 or AAC decoded to `f32le`). In our test, a stereo MP3 with a peak of 0.78 came out as 1.10, and one with 0.97 as 1.37.
+- **Loud MP3 or AAC.** The decoder can go a little over 1.0 even without mixing.
+
+What the app must do:
+
+- Mix by the plain average of the channels, not with `-ac 1`.
+- If the highest peak is above 1.0, turn the whole recording down (`y * 0.999 / peak`). Never stop, and do not cut the peaks off.
+
+The easiest way is to use our two functions, which do both:
+
+    from rfsl_reports import audio, joined
+    y, rate = audio.load("any file")          # mono float, always 22,050 Hz, never over 1.0
+    source  = joined.Source("any file")       # for the joined audio: all channels, 22,050 Hz
+
+Our own code used `-ac 1` until 5.7. It did not stop, but the loudest parts of a loud stereo MP3 were cut off. This is fixed.
+
+**How to test the app:** a loud stereo MP3 at 44.1 kHz, such as one from a Sony recorder, must go through to the end.
+
+## 2. Recordings from 8 to 96 kHz, converted to 22,050 Hz
+
+- A recording outside 8,000 to 96,000 Hz is not processed. The user gets error E03, with the rate of the file.
+- **The user can choose another rate** for the saved audio, from 8,000 to 96,000 Hz: `joined.Source(path, rate)`, or `--rate` in `separate_speakers.py`. In the app, use a field with 22,050 as the first value. `audio.RATES` has the lowest and the highest.
+- The chosen rate must only change the saved audio. Finding the speakers, the words and the measurements must stay as they are, so that the result does not depend on it. `make_reports.py` always uses 22,050 and 11,025 Hz, as steps 9 and 10 of the specification ask for.
+- A rate above that of the recording gives a bigger file, but no new sound. A rate below 16,000 Hz takes away sound that an examiner may need (such as s and sh).
+- `audio.load` makes a 22,050 Hz working copy of every recording, also of those below that rate. The joined audio is saved at 22,050 Hz, 16 bit. The original file is never changed, and its hash value is that of the original.
+- The models still get 16,000 Hz, made from this copy inside our code (`audio.resample(y, rate, 16000)`). They were trained on that rate, so please do not give them 22,050 Hz.
+- A recording made at 8,000 Hz does not get better by this: nothing above 4,000 Hz was recorded.
+
+## 3. Hash values in .txt files
+
+All have the SHA-256, the MD5 and the size.
+
+| File | What is in it |
+|---|---|
+| `SPEAKER_00_hash.txt` | the joined audio of this speaker, `SPEAKER_00.wav` |
+| `SPEAKER_00_parts/hashes.txt` | each single part of this speaker, `part_001.wav` and so on, with its time in the recording |
+| `hashes.txt` | the recording as received, and the joined audio of all speakers |
+
+The single parts are new files. For the app:
+
+    from separate_speakers import join_speaker, save_parts
+    parts = join_speaker(source, found, "SPEAKER_00", folder / "SPEAKER_00.wav")
+    save_parts(source, parts, folder / "SPEAKER_00_parts", "SPEAKER_00")        # the files and their hashes.txt
+    audio.write_hashes(folder / "SPEAKER_00_hash.txt", [("JOINED AUDIO OF SPEAKER_00", [("SPEAKER_00", folder / "SPEAKER_00.wav")])])
+
+If the app writes the audio itself, it must make the hash value after the last change to the file. If it saves the audio again in another way or at another rate, the hash value is different.
+
+`make_reports.py` also saves a `hashes.txt`, with both recordings and the joined audio of each speaker.
+
+## 4. Errors that say what is wrong
+
+Every error now shows a code, the step that failed, what is wrong and what to do. The technical details go to `errors.log`, in the program folder. The new file is `rfsl_reports/errors.py`.
+
+    ERROR E02: Not a recording that can be opened
+      Step:          Opening the recording
+      What is wrong: FFmpeg could not open the file: a.wav: Invalid data found when processing input
+      What to do:    Play the file in a media player. If it does not play there, copy it again ...
+
+| Code | Meaning |
+|---|---|
+| E01 | File not found |
+| E02 | Not a recording that can be opened |
+| E03 | Sampling rate not accepted |
+| E04 | Recording too short |
+| E05 | No speech found |
+| E06 | A part of the program is missing or damaged |
+| E07 | Not enough memory |
+| E08 | The disk is full |
+| E09 | A file or folder cannot be read or saved (often because it is open in Word) |
+| E10 | Something in the settings or the word list is not right |
+| E99 | Unexpected error |
+
+For the app, put this around every button that starts work:
+
+    from rfsl_reports import errors
+    try:
+        errors.at("Opening the recording")          # say which step begins, before each step
+        ...
+        errors.at("Saving the joined audio")
+        ...
+    except Exception as error:
+        problem = errors.explain(error)             # works for our errors and for all others
+        errors.save(problem, folder / "errors.log", version="the version of the app")
+        messagebox.showerror(f"{problem.code}: {problem.kind}", problem.text())
+
+- `find_speakers` already names its own steps.
+- `explain` also understands errors from the app's own code. An error it does not know becomes E99, with its technical name, so nothing is hidden.
+- An empty `except:` that hides an error must not be used: the examiner would not know that a result is incomplete.
+- `errors.log` has names of files and folders of the case. It stays on the computer; nothing is sent.
+- `separate_speakers.TooShort` still works. For a file that cannot be opened, catch `errors.Problem` now (it is also a `ValueError`), not `subprocess.CalledProcessError`.
+
+## Measured results
+
+- Speakers, compared with 5.4 to 5.7, on the 28 recordings of the final test: normal mix, count right in 13 of 14 (as before) and 499 of 523 sentences with the right person (as before). Hardest, count right in 9 of 14 (before 10) and 357 of 389 sentences (before 358). The one that changed is Q04, with one speaker too many. These files have 16,000 Hz, so they are now converted to 22,050 Hz and back for the models. That takes away only a little above 7,000 Hz, but Q04 was a close call. Please update the expected answer for Q04 if you test the app with it: 5 speakers.
+- The five quick recordings: exactly as before, 5 of 5 and 162 of 163 sentences.
+- Six of these recordings saved as loud stereo MP3 (44,100 Hz, 192 kb/s, as from the Sony recorder): count right in 5 of 6, 162 of 168 sentences. None stopped.
+- Sound of 8,000, 11,025, 16,000, 22,050, 32,000, 44,100, 48,000, 88,200 and 96,000 Hz: the working copy has the same sound, level and times. One hour of stereo at 96,000 Hz opens in about 9 seconds and needs about 0.7 GB of memory.
+- Short kit: the same answers as 5.7 in all 18 cases.
+
+Below is the text of 5.7 to 5.4, for the app.
+
 # Version 5.7: percentages, fewer * and a tested limit for the √
 
 Copy the files over 5.6 (or 5.4, 5.5). No new Python packages and no new model files compared with 5.6. Speakers, words and the likelihood ratio are the same as in 5.6.
@@ -125,10 +236,10 @@ Both are in `separate_speakers.py`. Nothing needs a GPU or the internet.
     source.close()
     # parts: (start, end) in the recording and (start, end) in the joined file, for a table on the screen
 
-Joining takes seconds, so the button can work for any speaker without finding the speakers again. The joined file keeps the sample rate and channels of the recording, and the sound is not changed. For the screen, a tick box "Keep parts where others also speak" (off at first) can set `keep_overlap`.
+Joining takes seconds, so the button can work for any speaker without finding the speakers again. Since 5.8 the joined file is 22,050 Hz (or the rate the user chose), 16 bit, with the channels of the recording. For the screen, a tick box "Keep parts where others also speak" (off at first) can set `keep_overlap`.
 
 - If `found["speakers"]` is empty, the recording has no clear speech. Show that instead of a result.
-- Errors: `separate_speakers.TooShort` (under half a second of audio); `ValueError` or `subprocess.CalledProcessError` if the file has no sound that can be opened.
+- Errors: see version 5.8 above.
 - Load any audio or video file that FFmpeg can open.
 - If the app saves results, save `diarize.VERSION` too and find the speakers again when it changes.
 

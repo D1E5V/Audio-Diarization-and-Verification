@@ -27,6 +27,12 @@ The LPC report also ends with a cosine similarity table and a table that shows L
 
 **Speakers.** The software finds by itself how many people speak in the question recording. With one speaker the three reports go straight into `case1`. With more, overlapping speech is left out and each speaker gets a folder, such as `case1/SPEAKER_00`, with their own three reports. Clue-word times then refer to the separated track in that speaker's `working` folder. The specimen recording must contain only the known speaker; a note appears if it seems to have more.
 
+**Sampling rate.** Recordings from 8,000 to 96,000 Hz can be used. Each one is converted to a working copy of 22,050 Hz, and the joined audio of each speaker is saved at that rate. `separate_speakers.py --rate 44100` saves it at another rate, from 8,000 to 96,000 Hz; the speakers found stay the same. A recording that is too loud is turned down as a whole, not cut off. The original file is never changed.
+
+**Hash values.** `hashes.txt` has the SHA-256 and MD5 of the recordings as received and of the joined audio of each speaker. `separate_speakers.py` also saves every single part as its own file, with the hash values in `SPEAKER_00_parts/hashes.txt`, and `SPEAKER_00_hash.txt` next to each joined audio.
+
+**Errors.** Every error shows a code, the step that failed, what is wrong and what to do. The technical details are added to `errors.log` in this folder. It has names of files of the case, so look at it before you send it to anybody.
+
 **Long recordings.** Recordings of an hour and more are fine, also when only a few sentences are spoken. In recordings over 2 minutes only the parts with speech are written down. Audio and video files in any format that FFmpeg reads are accepted. The end of `transcript.txt` lists the places that were not written down, because two people speak at once or the speech is faint: listen to those.
 
 **Is the specimen speaker in the recording?** The answer is printed at the end and is in every `LPC RESULTS_.docx`: which speaker matches, or that none does.

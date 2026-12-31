@@ -303,7 +303,8 @@ def test_program_starts_and_finds_its_models(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["make_reports.py", "--question", str(tmp_path / "no.wav"), "--specimen", "no.wav", "--out", str(tmp_path / "o")])
     with pytest.raises(SystemExit) as stop:
         make_reports.main()
-    assert str(stop.value).startswith("Not found")
+    said = str(stop.value)
+    assert "ERROR E01" in said and "Opening the question recording" in said and "Not found" in said and "Traceback" not in said
 
 
 def test_word_tally_report(tmp_path):

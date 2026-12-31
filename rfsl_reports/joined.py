@@ -1,5 +1,4 @@
 """One audio file per speaker: every part where that person speaks, joined in time order."""
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -7,6 +6,7 @@ import numpy as np
 import soundfile as sf
 
 from . import audio
+from .errors import Problem
 
 FADE = 0.005            # seconds at each cut, so that joins do not click
 
@@ -32,14 +32,16 @@ def plan(turns, pause=0.3):
 
 
 class Source:
-    """The recording at its own sample rate and with all its channels, read piece by piece to save memory."""
+    """The recording at 22,050 Hz, or at `rate`, with all its channels, read piece by piece to save memory."""
 
-    def __init__(self, path):
-        self.folder = tempfile.TemporaryDirectory()
+    def __init__(self, path, rate=audio.SR_WORDS):
+        if not audio.RATES[0] <= rate <= audio.RATES[1]:
+            raise Problem("E10", f"The sampling rate must be from {audio.RATES[0]} to {audio.RATES[1]} Hz")
+        self.folder = tempfile.TemporaryDirectory(prefix="recording-", ignore_cleanup_errors=True)
         wav = Path(self.folder.name) / "recording.wav"
-        audio.probe(path)                                       # a clear error if this is not a recording
-        subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "a:0", "-c:a", "pcm_s16le", "-rf64", "auto", str(wav)], check=True)
+        audio.run(audio.decode(path, ["-rf64", "auto", str(wav)], rate=rate))
         self.file = sf.SoundFile(wav)
+        self.level = audio.gain(max((float(np.abs(b).max()) for b in self.file.blocks(1 << 20, dtype="float32")), default=0.0))
 
     def close(self):
         self.file.close()
@@ -53,7 +55,7 @@ class Source:
         with sf.SoundFile(path, "w", rate, channels, subtype="PCM_16") as out:
             for i, (s, e, _, _) in enumerate(rows):
                 self.file.seek(min(round(s * rate), len(self.file)))
-                part = self.file.read(round((e - s) * rate), dtype="float32", always_2d=True)
+                part = self.file.read(round((e - s) * rate), dtype="float32", always_2d=True) * np.float32(self.level)
                 n = min(fade, len(part) // 2)
                 if n:
                     ramp = np.linspace(0, 1, n, dtype=np.float32)[:, None]

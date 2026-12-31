@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from rfsl_reports import diarize, joined
+from rfsl_reports import audio, diarize, joined
 
-SR = 44100
+SR = 22050
 
 
 def test_merge_joins_only_touching_parts():
@@ -139,3 +139,90 @@ def test_voices_that_a_phone_makes_alike_are_kept_apart():
     voices /= np.linalg.norm(voices, axis=1, keepdims=True)
     weight = np.full(40, 2.5)
     assert len(set(diarize.group(voices, weight, None, narrow=True))) == 2
+
+
+def _tone(rate, seconds=3.0, peak=0.5):
+    """A tone at 440 Hz with a click-free start, and silence before 1 s, to see that times stay right."""
+    t = np.arange(int(rate * seconds)) / rate
+    return peak * np.sin(2 * np.pi * 440 * t) * np.clip((t - 1) * 50, 0, 1)
+
+
+@pytest.mark.parametrize("rate", [8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000])
+def test_every_rate_becomes_22050(tmp_path, rate):
+    sf.write(tmp_path / "a.wav", np.stack([_tone(rate)] * 2, 1), rate, subtype="PCM_24")
+    y, sr = audio.load(tmp_path / "a.wav")
+    want = _tone(22050)
+    assert sr == 22050 and abs(len(y) - len(want)) <= 2
+    n = min(len(y), len(want))
+    assert np.abs(y[:n] - want[:n])[200:-200].max() < 0.005     # the same sound, equally loud, at the same time
+    source = joined.Source(tmp_path / "a.wav")
+    source.write(tmp_path / "b.wav", joined.plan([(1.2, 2.2)]))
+    source.close()
+    z, sr = sf.read(tmp_path / "b.wav")
+    assert sr == 22050 and z.shape == (22050, 2) and np.abs(z[200:-200, 0] - want[round(1.2 * 22050):][:22050][200:-200]).max() < 0.005
+
+
+def test_sound_above_the_new_limit_does_not_fold_back(tmp_path):
+    t = np.arange(96000 * 2) / 96000
+    sf.write(tmp_path / "a.wav", 0.5 * np.sin(2 * np.pi * 14000 * t), 96000, subtype="PCM_24")
+    assert np.abs(audio.load(tmp_path / "a.wav")[0][500:-500]).max() < 0.001
+
+
+def test_loud_recordings_are_turned_down_and_not_cut_off(tmp_path):
+    loud = _tone(44100, peak=1.4)
+    sf.write(tmp_path / "a.wav", np.stack([loud, loud], 1), 44100, subtype="FLOAT")
+    y, _ = audio.load(tmp_path / "a.wav")
+    assert np.abs(y).max() <= 1 and np.abs(y - _tone(22050, peak=audio.LOUDEST)[:len(y)])[200:-200].max() < 0.005
+    source = joined.Source(tmp_path / "a.wav")
+    source.write(tmp_path / "b.wav", joined.plan([(1.2, 2.2)]))
+    source.close()
+    assert np.abs(sf.read(tmp_path / "b.wav")[0][200:-200, 0] - _tone(22050, peak=audio.LOUDEST)[round(1.2 * 22050):][:22050][200:-200]).max() < 0.005
+
+
+def test_hashes_are_those_of_the_files(tmp_path):
+    import hashlib
+    for name in ("केस.mp3", "SPEAKER_00.wav"):
+        (tmp_path / name).write_bytes(name.encode())
+    audio.write_hashes(tmp_path / "hashes.txt", [("RECORDING", [("Recording", tmp_path / "केस.mp3")]),
+                                                 ("JOINED", [("SPEAKER_00", tmp_path / "SPEAKER_00.wav")])])
+    text = (tmp_path / "hashes.txt").read_text(encoding="utf-8-sig")
+    for name in ("केस.mp3", "SPEAKER_00.wav"):
+        assert name in text and all(h(name.encode()).hexdigest() in text for h in (hashlib.sha256, hashlib.md5))
+
+
+@pytest.mark.parametrize("rate", [8000, 16000, 44100, 96000])
+def test_the_user_can_choose_the_rate(tmp_path, rate):
+    sf.write(tmp_path / "a.wav", _tone(44100), 44100, subtype="PCM_24")
+    source = joined.Source(tmp_path / "a.wav", rate)
+    source.write(tmp_path / "b.wav", joined.plan([(1.2, 2.2)]))
+    source.close()
+    z, sr = sf.read(tmp_path / "b.wav")
+    edge = rate // 100
+    assert sr == rate and len(z) == rate
+    assert np.abs(z[edge:-edge] - _tone(rate)[round(1.2 * rate):][:rate][edge:-edge]).max() < 0.005
+
+
+def test_rates_that_are_not_allowed(tmp_path):
+    sf.write(tmp_path / "a.wav", _tone(16000), 16000)
+    for rate in (0, 4000, 192000):
+        with pytest.raises(ValueError):
+            joined.Source(tmp_path / "a.wav", rate)
+
+
+def test_every_part_is_saved_with_its_hash(tmp_path):
+    import separate_speakers
+    sf.write(tmp_path / "a.wav", _tone(22050), 22050, subtype="PCM_24")
+    folder = tmp_path / "SPEAKER_00_parts"
+    folder.mkdir()
+    (folder / "part_009.wav").write_bytes(b"old")
+    source = joined.Source(tmp_path / "a.wav")
+    rows = joined.plan([(1.1, 1.6), (2.0, 2.5)])
+    source.write(tmp_path / "j.wav", rows)
+    files = separate_speakers.save_parts(source, rows, folder, "SPEAKER_00")
+    source.close()
+    assert sorted(p.name for p in folder.iterdir()) == ["hashes.txt", "part_001.wav", "part_002.wav"]
+    text, whole = (folder / "hashes.txt").read_text(encoding="utf-8-sig"), sf.read(tmp_path / "j.wav")[0]
+    for (_, file), (_, _, a, b) in zip(files, rows):
+        assert audio.file_hashes(file)["sha256"] in text
+        part = sf.read(file)[0]
+        assert np.array_equal(part, whole[round(a * 22050):][:len(part)]) and len(part) == round((b - a) * 22050)
