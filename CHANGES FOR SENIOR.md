@@ -1,3 +1,60 @@
+# Version 5.9: the right sentence for the right speaker
+
+Copy the files over 5.8 (or 5.4 to 5.7). No new Python packages and no new model files compared with 5.8. There is one new file: `rfsl_reports/second_pass.py`.
+
+## 1. What was wrong
+
+The laboratory found the right number of speakers but sentences with the wrong person. We could repeat it: when people answer each other quickly, the first pass misses the change of speaker, and a short sentence goes to the person before or after.
+
+## 2. What is new
+
+After the speakers are found, the program goes through the speech a second time:
+
+1. It makes a voice profile of each speaker from the moments that are surely theirs.
+2. It compares a short window (1 and 1.5 s) with every profile, every 0.5 s.
+3. It finds the most likely order of speakers for the whole recording together (Viterbi), so a short noise cannot change the speaker.
+4. It makes the profiles again from the better result and repeats the steps.
+5. A clearly different voice that fits nobody becomes a new speaker, and the steps are done again. It must be clear speech near the microphone, about 3 s or more, at two or more places. So noise and crowds do not become a speaker.
+6. What is not sure is marked "unclear, please listen".
+
+## 3. What the app must do
+
+**If the app calls `find_speakers` or `Diarizer.analyse` from our code**, the second pass is already inside. Nothing more is needed for it, but give the faster voice print as the last argument where the app makes the `Diarizer` itself:
+
+    finder = diarize.Diarizer(segmentation, speech, model.together, model.quick)      # model.quick is new
+
+**If the app uses its own code to give sentences to speakers** (for example from the times of the words), please use the times in `found["speakers"]` instead. Otherwise the mistakes stay.
+
+**Show the "unclear" parts.** This was asked for by Vidushi:
+
+- They are in `found["unclear"]`, in `speakers.json` under `"unclear"` (start and end in seconds), and in `timeline.csv` as `unclear, please listen`. The names are the same as in 5.8.
+- Show them in the timeline in a colour of their own, such as grey, with the start and end time and the text "unclear, please listen".
+- Let the examiner click a part to play it.
+- Do not count them as a speaker, and do not put them in the joined audio of a speaker.
+- List them in the diarization report too. `make_reports.py` writes them in the transcript under NOT WRITTEN DOWN.
+
+**How to check the app:** run `2speakers_Marathi_44100Hz_10min.mp3`. It must find 2 speakers, and the times must match `timeline.csv` from `separate_speakers.py`. If they do not, the app is not using the new code. Results saved by 5.8 are not used again, because the version is saved with them.
+
+## 4. Measured results
+
+Final test: 12 new recordings of 30 minutes with quick talk, with voices that were not used to make the program (Gujarati, Kannada, English), phone, CCTV and loud crowd sound among them.
+
+| | 5.8 | 5.9 |
+|---|---|---|
+| Number of speakers right | 10 of 12 | 11 of 12 |
+| Sentences with the right person (1,091) | 971 | 1,022 |
+| Sentences with the wrong person | 82 | 24 |
+| Sentences with nobody, or only partly | 38 | 45 |
+
+- While this test was running, one rule was corrected because of an older recording (P03, faint sounds that were given to a speaker). The table is for the corrected version, and the count and the sentences were the same with both.
+- Older recordings with slower talk (P01 to P14, Q01 to Q14): number of speakers right in 23 of 28 (5.8: 22), sentences with the right person 860 of 912 (5.8: 856), with the wrong person 13 (5.8: 23).
+- For a test, one speaker was hidden from the program in 41 cases. It found this speaker again every time.
+- Most of the sentences that are still wrong are short, or two people speak at once.
+- These are made-up recordings. Real ones can give different results, so an examiner must listen before relying on a sentence.
+- Time: a 10-minute recording with 6 minutes of quick talk took 1.6 minutes on our test machine with 4 cores.
+
+Below is the text of 5.8 to 5.4, for the app.
+
 # Version 5.8: sampling rate, hash values and clear errors
 
 Copy the files over 5.7 (or 5.4 to 5.6). No new Python packages and no new model files compared with 5.7.

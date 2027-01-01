@@ -77,6 +77,10 @@ class VoiceModel:
         prints += [self._other(model, y16) for model in self.others]
         return np.concatenate(prints) / len(prints) ** 0.5
 
+    def quick(self, y16):
+        """The voice prints of ResNet34 and ERes2Net side by side, for the many small steps of the second pass."""
+        return np.concatenate([self._other(model, y16) for model in self.others[:2]]) / 2 ** 0.5
+
 
 def cosine(a, b):
     return float(np.dot(a, b))

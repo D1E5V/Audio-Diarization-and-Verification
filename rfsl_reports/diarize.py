@@ -6,6 +6,7 @@
    and the voice prints (both in near_voice.json) tell the two apart, and background speech is left out.
 4. Four voice models (the project's ECAPA and three more) group the pieces by voice.
 5. A group is divided again if the segmentation model keeps hearing two people in it.
+6. second_pass.py goes through the speech again in small steps, and gives every sentence to the speaker whose voice fits best.
 """
 import json
 import os
@@ -18,7 +19,9 @@ from scipy.ndimage import percentile_filter, uniform_filter1d
 from scipy.signal import butter, sosfilt, welch
 from scipy.spatial.distance import squareform
 
-VERSION = "5.8"
+from . import second_pass
+
+VERSION = "5.9"
 SR = 16000
 WINDOW, STEP = 10.0, 5.0        # seconds; only the middle of each window is used
 TIGHT = 0.38                    # pieces are first grouped while they are, on average, at least this similar
@@ -58,11 +61,12 @@ def _session(path, threads=0):
 
 class Diarizer:
 
-    def __init__(self, segmentation, speech, embed):
-        """`embed` turns 16 kHz sound into a voice print (voice.VoiceModel.together)."""
+    def __init__(self, segmentation, speech, embed, embed_step=None):
+        """`embed` turns 16 kHz sound into a voice print (voice.VoiceModel.together). `embed_step` is a faster one for the
+        many small steps of the second pass (voice.VoiceModel.quick)."""
         self.session, self.speech = _session(segmentation), _session(speech, 1)
         self.input = self.session.get_inputs()[0].name
-        self.embed = embed
+        self.embed, self.embed_step = embed, embed_step or embed
 
     def classes(self, y16):
         """Which of the (up to three) voices of a 10 s window speak in each 10 ms, and how certain that is.
@@ -187,16 +191,21 @@ class Diarizer:
         overlapping speech, and speech too short or unclear to say whose it is. `overlap_of` has the overlapping
         stretches by speaker."""
         pieces, overlap = self.pieces(y16)
-        labels = assign(pieces)
-        found, unclear = {}, []
+        labels, seconds = assign(pieces), len(y16) / SR
+        again = second_pass.SecondPass(pieces, labels, overlap, seconds)
+        if labels.size and labels.max() >= 0:
+            again.listen(sixteen_bit(y16), self.embed_step)
+        who = again.run()
+        found = {k: second_pass.turns(who, k) for k in range(int(who.max()) + 1) if (who == k).any()}
+        unclear = second_pass.turns(who, UNCLEAR)
+        unsure = [(s, e, None) for s, e in unclear]
         for p, k in zip(pieces, labels):
-            if k >= 0:
-                found.setdefault(k, []).extend(p["parts"])
-            elif k == UNCLEAR or p["clear"] > 0.5:
+            if k == BACKGROUND and p["clear"] > 0.5:
                 unclear += p["parts"]
+        labels = second_pass.relabel(pieces, labels, who)
         order = sorted(found, key=lambda k: min(found[k]))
         names = {k: f"SPEAKER_{i:02d}" for i, k in enumerate(order)}
-        speakers = _widen([_join(found[k]) for k in order], [o[:2] for o in overlap], len(y16) / SR)
+        speakers = _widen([_join(found[k]) for k in order], [o[:2] for o in overlap + unsure], seconds)
         return {"speakers": {names[k]: t for k, t in zip(order, speakers)},
                 "overlap": _join([o[:2] for o in overlap]), "unclear": _join(unclear),
                 "overlap_of": {names[k]: _join(t) for k, t in who_overlaps(pieces, labels, overlap).items()}}

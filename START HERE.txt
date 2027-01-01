@@ -1,76 +1,48 @@
-SAMPLING RATE, HASH VALUES AND CLEAR ERRORS (version 5.8)
+THE RIGHT SENTENCE FOR THE RIGHT SPEAKER (version 5.9)
 
 Paste the commands in the VS Code terminal, one at a time.
-The terminal must be in the nanded-report-generator folder. If it is in Diarization-Verification, first paste:
 
-    cd nanded-report-generator
+STEP 1. Go to the folder
 
-STEP 1. Add the new files (goes over 5.7, 5.6, 5.5 or 5.4, no new packages to install)
-Put nanded-update-v5.8.zip in the nanded-report-generator folder, then:
+    cd "C:\Users\KIIT0001\Downloads\Diarization-Verification\nanded-report-generator"
 
-    Expand-Archive -Force ".\nanded-update-v5.8.zip" ".."
+STEP 2. Add the new files (goes over 5.8, no new packages to install)
+Put nanded-update-v5.9.zip in the nanded-report-generator folder, then:
 
-STEP 2. Check that the new version is in place. It must print 5.8
+    Expand-Archive -Force ".\nanded-update-v5.9.zip" ".."
+
+STEP 3. Check that the new version is in place. It must print 5.9
 
     .\.venv\Scripts\python.exe -c "from rfsl_reports import diarize; print(diarize.VERSION)"
 
-STEP 3. Short test with the kit. All must be PASS
+STEP 4. Short test with the kit. All must be PASS
 
     .\.venv\Scripts\python.exe run_tests.py
 
-STEP 4. Hash values: use any recording
+STEP 5. Find the speakers of a recording
+Put 2speakers_Marathi_44100Hz_10min.mp3 in the recordings folder, then:
 
-    .\.venv\Scripts\python.exe separate_speakers.py "C:\path\to\recording.mp3"
+    .\.venv\Scripts\python.exe separate_speakers.py "recordings\2speakers_Marathi_44100Hz_10min.mp3"
 
-    The folder speakers\<name of the recording> now has:
+    The results are in speakers\2speakers_Marathi_44100Hz_10min
 
-    hashes.txt                    hash values of the recording and of the joined audio of all speakers
-    SPEAKER_00.wav                the joined audio of this speaker
-    SPEAKER_00_hash.txt           hash values of this joined audio
-    SPEAKER_00_parts              every single part as its own file, and hashes.txt with the hash values of each part
+    timeline.csv      who speaks when. Compare it with the file of the same name in answers.zip
+    SPEAKER_00.wav    everything this speaker says, joined
 
-    To check a hash value yourself, go to that folder and use:
+WHAT "unclear, please listen" MEANS in timeline.csv
 
-    certutil -hashfile "SPEAKER_00.wav" SHA256
+    The program heard speech there, but it is not sure who it is, or if it is a person near the microphone at all.
+    It is not counted as a speaker and is not in any speaker's joined audio. Please listen to these parts.
 
-STEP 5. Choose the sampling rate of the saved audio (from 8000 to 96000). Without --rate it is 22050
+WHAT IS NEW
 
-    .\.venv\Scripts\python.exe separate_speakers.py "C:\path\to\recording.mp3" --rate 44100
+    The program now goes through the recording a second time:
+    1. It makes a voice profile of each speaker.
+    2. It moves over the speech in small steps (every half second) and compares the voice with every profile.
+    3. Each sentence goes to the speaker whose voice fits best.
+    4. A clearly different voice that fits nobody is added as a new speaker, and the small steps are done again.
+    5. Noise and crowd voices are not added. What is not sure is marked "unclear, please listen".
 
-    The speakers are the same with every rate, and the second run is quick. Recordings from 8 to 96 kHz can be used.
-    The original file is never changed.
+    This needs some more time than 5.8: about half more for a recording with a lot of talk.
 
-STEP 6. See how an error looks now (this file does not exist)
-
-    .\.venv\Scripts\python.exe separate_speakers.py "no such file.mp3"
-
-    Every error shows a code (E01 to E10, or E99 if it is unexpected), the step, what is wrong and what to do.
-    The details are in errors.log, in the nanded-report-generator folder.
-
-ANY CASE: the evidence and the suspect's recording
-
-    .\.venv\Scripts\python.exe make_reports.py --question "C:\path\to\evidence.mp3" --specimen "C:\path\to\suspect.mp3" --out reports\case1
-
-HOW TO READ THE ANSWER
-
-    likelihood ratio 100 or more    Match
-    from 0.1 to 100                 Not certain: the examiner must decide
-    below 0.1                       No match
-
-    A likelihood ratio of 100 means: in our tests, a comparison like this was found 100 times more often for the same person
-    than for two different people. It does not mean "99% sure": that also depends on the other evidence in the case.
-    The voice similarity (cosine) and the LPC match are shown as percentages next to it. The answer uses only the likelihood
-    ratio, because the percentages change with the kind of sound.
-
-THE *
-
-    A * means: listen to this word first. At most 3 clue words have one. The other doubtful words are together at the end of
-    WORD TALLY.docx, under WORDS TO CHECK BY LISTENING.
-
-IF THE LAB GIVES OTHER LIMITS, add them to the command (no new version is needed)
-
-    --formant-limit 10               largest difference for a √, in percent, the same for all formants
-    --formant-limit 12 8 8 8         the same, but one number each for F1, F2, F3 and F4 (these are used now)
-    --match 100 --no-match 0.1       limits of the likelihood ratio
-
-make_reports.py also saves hashes.txt, in the folder of the case.
+Everything else is used as in 5.8: --rate, the hash values, the error messages and make_reports.py.

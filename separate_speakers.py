@@ -50,7 +50,7 @@ def find_speakers(path):
         raise TooShort()
     errors.at("Loading the models")
     model = voice.VoiceModel(MODELS / "ecapa.onnx", [MODELS / f"voice{i}.onnx" for i in (2, 3, 4)])
-    finder = diarize.Diarizer(MODELS / "segmentation.onnx", MODELS / "speech.onnx", model.together)
+    finder = diarize.Diarizer(MODELS / "segmentation.onnx", MODELS / "speech.onnx", model.together, model.quick)
     errors.at("Finding the speakers")
     found = finder.analyse(audio.resample(y, sr, 16000))
     tidy = lambda turns: [(round(float(s), 3), round(float(e), 3)) for s, e in turns]

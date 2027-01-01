@@ -162,7 +162,7 @@ def separate(path, y, sr, sha256, finder, previous):
         raise errors.Problem("E05", f"No speech was found in {path}" + (f". Listen to these places: {maybe}" if maybe else ""))
     times = lambda t: [(round(a, 3), round(b, 3)) for a, b in t]
     left_out = [(a, b, "two people speak at once") for a, b in times(found["overlap"]) if b - a >= 0.5]
-    left_out += [(a, b, "faint or unclear speech") for a, b in times(found["unclear"]) if b - a >= 0.5]
+    left_out += [(a, b, "unclear, please listen") for a, b in times(found["unclear"]) if b - a >= 0.5]
     return {s: times(t) for s, t in found["speakers"].items()}, left_out
 
 
@@ -265,7 +265,7 @@ def work():
     errors.at("Loading the models")
     model = voice.VoiceModel(a.voice_model, a.more_voice_models)
     compare = likelihood.Likelihood(a.other_voices)
-    finder = diarize.Diarizer(a.speaker_model, a.speech_model, model.together)
+    finder = diarize.Diarizer(a.speaker_model, a.speech_model, model.together, model.quick)
     clock = Stopwatch()
     print("Finding the speakers ...", flush=True)
     errors.at("Finding the speakers in the question recording")
